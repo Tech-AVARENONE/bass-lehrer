@@ -12,6 +12,7 @@ import { EAR_MODES, ROUND, earHint, shapeText, lowPos } from './ear.js';
 import { renderScore } from './score.js';
 import { BUILTIN, importedSongs, saveImported, deleteImported, songById, readScoreFile, convertTrack, shiftImported } from './songs.js';
 import { READ_LEVELS, makePhrase } from './reading.js';
+import { DONATE_URL } from './config.js';
 
 store.load();
 setNaming(store.s.naming);
@@ -234,7 +235,15 @@ function viewToday() {
           <span class="bi">${got ? b.icon : '🔒'}</span><b>${esc(b.title)}</b><span class="muted small">${esc(b.desc)}</span></div>`;
       }).join('')}</div>
     </section>
+    ${donateLine()}
   `;
+}
+
+// Dezenter Spenden-Hinweis. Erscheint nur, wenn in js/config.js ein Link eingetragen ist.
+function donateLine() {
+  if (!DONATE_URL) return '';
+  return `<p class="donate-line muted small">Der Bass-Lehrer ist kostenlos und ohne Werbung. Wenn er dir hilft, freue ich mich über
+    <a href="${esc(DONATE_URL)}" target="_blank" rel="noopener">eine kleine Spende ♥</a></p>`;
 }
 
 // ---------------------------------------------------------------- Lektionsliste
@@ -1625,7 +1634,10 @@ async function viewSettings() {
         <li>Bluetooth-Kopfhörer verzögern den Klick des Metronoms stark. Für Rhythmusübungen besser Lautsprecher oder Kabel nutzen.</li>
         <li>Tiefe Referenztöne hört man über die eingebauten Lautsprecher nur leise (sie haben kaum Bass). Kopfhörer helfen.</li>
         <li>Tipp: Über „Teilen → Zum Home-Bildschirm“ startet die App wie eine richtige App im Vollbild.</li>
-      </ul></section>`;
+      </ul></section>
+    ${DONATE_URL ? `<section class="card"><h2>Bass-Lehrer unterstützen</h2>
+      <p>Die App ist kostenlos, ohne Werbung und ohne Konto. Wenn sie dir beim Lernen hilft, kannst du die Weiterentwicklung mit einer kleinen Spende unterstützen. Freiwillig, alle Funktionen bleiben frei.</p>
+      <a class="btn donate-btn" href="${esc(DONATE_URL)}" target="_blank" rel="noopener">Spenden ♥</a></section>` : ''}`;
 
   const $dev = $('.dev', view);
   async function fillDevices() {

@@ -75,3 +75,7 @@ js/score.js         Notenbild mit Rhythmus (Songs, Lesetrainer)
 js/reading.js       Lesetrainer (Phrasen je Stufe)
 vendor/alphatab/    alphaTab (MPL-2.0), nur zum Einlesen von Dateien
 ```
+
+## Unterstützen
+
+Der Bass-Lehrer ist kostenlos und ohne Werbung. Wenn er dir hilft, freue ich mich über eine kleine Spende: [Spenden ♥](SPENDEN-LINK-EINTRAGEN) <!-- PLATZHALTER: Spenden-Link hier und in js/config.js eintragen -->

@@ -322,3 +322,8 @@ body.test-mode .test-badge { display: block; }
 .song-ctrl .tempo { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .lesson-list li { display: flex; align-items: center; gap: .5rem; }
 .lesson-list li > a { flex: 1; }
+
+/* Spenden-Hinweis (nur sichtbar, wenn DONATE_URL gesetzt ist) */
+.donate-line { text-align: center; margin: 1.5rem 0 0.5rem; }
+.donate-line a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.donate-btn { text-decoration: none; display: inline-block; }
