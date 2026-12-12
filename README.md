@@ -7,11 +7,7 @@ Bass-Lehrer ist eine Web-App für Mac und iPad. Sie hört über den Audio-Eingan
 
 [![Erklärvideo ansehen (ca. 1:40 Min.)](docs/erklaervideo-vorschau.png)](docs/bass-lehrer-erklaervideo.mp4)
 
-▶ [Erklärvideo ansehen (MP4, ca. 1:40 Min., ohne Ton)](docs/bass-lehrer-erklaervideo.mp4)
-
-
-
-https://github.com/user-attachments/assets/7a9ca091-7ed0-426f-8cc6-828f422e7557
+▶ [Erklärvideo ansehen (MP4, ca. 1:40 Min., ohne Ton)(docs/erklaervideo-vorschau.png)](docs/bass-lehrer-erklaervideo.mp4)
 
 
 
