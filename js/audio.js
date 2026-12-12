@@ -175,6 +175,50 @@ export class AudioEngine {
     o.stop(t + 0.06);
   }
 
+  /** Einfaches Schlagzeug aus Rauschen und Sinus: 'kick', 'snare', 'hat'. */
+  drum(type, when) {
+    const ctx = this.ctx;
+    const t = Math.max(ctx.currentTime, when);
+    if (!this.noise) {
+      const len = ctx.sampleRate * 0.5;
+      this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = this.noise.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (type === 'kick') {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.setValueAtTime(140, t);
+      o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.9, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      o.connect(g).connect(this.master);
+      o.start(t); o.stop(t + 0.3);
+      return;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    if (type === 'snare') {
+      f.type = 'bandpass'; f.frequency.value = 1800; f.Q.value = 0.7;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.5, t + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      const o = ctx.createOscillator(), og = ctx.createGain();
+      o.frequency.value = 190;
+      og.gain.setValueAtTime(0.3, t); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+      o.connect(og).connect(this.master); o.start(t); o.stop(t + 0.12);
+    } else {
+      f.type = 'highpass'; f.frequency.value = 7000;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.18, t + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    }
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t); src.stop(t + 0.25);
+  }
+
   /**
    * Metronom mit Vorausplanung (präzises Timing unabhängig vom Bildschirm).
    * onBeat(index, audioTime) wird beim Einplanen jedes Schlags aufgerufen.

@@ -9,6 +9,7 @@ export const BADGES = [
   { id: 'first-lesson', icon: '🎸', title: 'Erste Lektion', desc: 'Deine erste Lektion geschafft.', test: s => doneCount(s) >= 1 },
   { id: 'first-3star', icon: '⭐', title: 'Drei Sterne', desc: 'Eine Übung mit drei Sternen gespielt.', test: s => Object.values(s.data.best).some(b => b.stars >= 3) },
   { id: 'ear-3star', icon: '👂', title: 'Gutes Gehör', desc: 'Eine Hör-Runde mit drei Sternen geschafft.', test: s => Object.entries(s.data.best).some(([k, b]) => k.startsWith('ear:') && b.stars >= 3) },
+  { id: 'first-song', icon: '🎶', title: 'Erster Song', desc: 'Einen ganzen Song mit mindestens einem Stern gespielt.', test: s => Object.entries(s.data.best).some(([k, b]) => k.startsWith('song:') && b.stars >= 1) },
   { id: 'first-review', icon: '🔁', title: 'Gefestigt', desc: 'Die erste Wiederholung bestanden.', test: s => s.reviewsDone() >= 1 },
   { id: 'week-goal', icon: '📅', title: 'Wochenziel', desc: 'Dein Wochenziel erreicht.', test: s => s.week().done },
   { id: 'streak-7', icon: '🔥', title: '7 Tage', desc: 'Sieben Tage hintereinander geübt.', test: s => s.streak() >= 7 },
@@ -20,6 +21,8 @@ export const BADGES = [
   { id: 'hours-20', icon: '⌛', title: '20 Stunden', desc: 'Insgesamt zwanzig Stunden geübt.', test: s => s.totalMinutes() >= 1200 },
   { id: 'streak-30', icon: '🏆', title: '30 Tage', desc: 'Dreißig Tage hintereinander geübt.', test: s => s.streak() >= 30 },
   { id: 'ear-pro', icon: '🎧', title: 'Feines Ohr', desc: 'In allen vier Hör-Übungen Stufe 3 erreicht.', test: s => ['ton', 'motiv', 'intervall', 'grundton'].every(m => s.earLevel(m) >= 2) },
+  { id: 'reader', icon: '📖', title: 'Notenleser', desc: 'Beim Noten lesen Stufe 3 erreicht.', test: s => s.earLevel('lesen') >= 2 },
+  { id: 'song-3star', icon: '🎤', title: 'Bühnenreif', desc: 'Einen Song mit drei Sternen gespielt.', test: s => Object.entries(s.data.best).some(([k, b]) => k.startsWith('song:') && b.stars >= 3) },
   { id: 'all-lessons', icon: '🎓', title: 'Alle Lektionen', desc: 'Den ganzen Lernpfad geschafft.', test: s => doneCount(s) >= LESSONS.length },
 ];
 

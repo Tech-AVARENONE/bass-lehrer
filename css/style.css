@@ -38,7 +38,7 @@ h2 { font-size: 1.1rem; margin: 1.2rem 0 .6rem; }
 }
 .logo { display: flex; align-items: center; gap: .5rem; font-weight: 700; color: var(--text); text-decoration: none; }
 nav { display: flex; gap: .2rem; flex: 1; flex-wrap: wrap; }
-nav a { color: var(--muted); text-decoration: none; padding: .4rem .7rem; border-radius: 10px; font-weight: 500; }
+nav a { color: var(--muted); text-decoration: none; padding: .4rem .55rem; font-size: .95rem; border-radius: 10px; font-weight: 500; }
 nav a.active, nav a:hover { color: var(--text); background: var(--card2); }
 .audio { display: flex; align-items: center; gap: .6rem; }
 .live-note { min-width: 2.2em; text-align: right; font-weight: 700; color: var(--detected); }
@@ -298,3 +298,27 @@ body.test-mode .test-badge { display: block; }
 .rec-out:empty { display: none; }
 .rec-out audio { max-width: 100%; height: 36px; }
 .rec-out p { flex-basis: 100%; margin: 0; }
+
+/* Songs und Notenlesen */
+.score-wrap { max-height: 62vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.score { display: block; }
+.sc-time { fill: var(--text); font-size: 22px; font-weight: 800; text-anchor: middle; font-family: Georgia, serif; }
+.sc-barno { fill: var(--muted); font-size: 10px; }
+.sc-chord { fill: var(--accent); font-size: 14px; font-weight: 700; }
+.sc-rest { fill: var(--muted); font-size: 30px; font-family: "Bravura", "Noto Music", "Apple Symbols", "Segoe UI Symbol", serif; }
+.sc-barhit { fill: transparent; cursor: pointer; }
+.sc-barhit:hover { fill: rgba(255, 255, 255, .04); }
+.sc-loop { fill: rgba(79, 157, 255, .08); stroke: rgba(79, 157, 255, .45); stroke-dasharray: 4 3; }
+.sc-head { stroke: var(--detected); stroke-width: 2; }
+.nt-head.hollow { fill: var(--card); stroke: var(--text); stroke-width: 1.6; }
+.nt-flag { fill: none; stroke: var(--text); stroke-width: 1.6; }
+.current .nt-head.hollow { stroke: var(--accent); fill: var(--card); }
+.hit .nt-head.hollow { stroke: var(--good); fill: var(--card); }
+.ok .nt-head.hollow { stroke: var(--ok); fill: var(--card); }
+.wrong .nt-head.hollow { stroke: var(--bad); fill: var(--card); }
+.current .nt-flag { stroke: var(--accent); } .hit .nt-flag { stroke: var(--good); } .ok .nt-flag { stroke: var(--ok); } .wrong .nt-flag { stroke: var(--bad); }
+.song-ctrl { display: flex; flex-direction: column; gap: .5rem; margin: .6rem 0; }
+.song-ctrl select { font: inherit; background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: .2rem .4rem; }
+.song-ctrl .tempo { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.lesson-list li { display: flex; align-items: center; gap: .5rem; }
+.lesson-list li > a { flex: 1; }
