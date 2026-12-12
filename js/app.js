@@ -66,6 +66,7 @@ function updateAudioUi() {
   $audioBtn.textContent = engine.inputActive ? 'Audio läuft' : 'Audio starten';
   $audioBtn.classList.toggle('on', engine.inputActive);
   document.body.classList.toggle('test-mode', store.s.testMode);
+  if (!engine.inputActive) { $level.style.width = '0%'; $live.textContent = ''; }
 }
 
 $audioBtn.addEventListener('click', async () => {
@@ -1573,7 +1574,7 @@ function viewFretboard(arg) {
 }
 
 // ---------------------------------------------------------------- Einstellungen
-async function viewSettings() {
+async function viewSettings(arg) {
   const s = store.s;
   view.innerHTML = `
     <section class="card"><h1>Einstellungen</h1>
@@ -1635,9 +1636,14 @@ async function viewSettings() {
         <li>Tiefe Referenztöne hört man über die eingebauten Lautsprecher nur leise (sie haben kaum Bass). Kopfhörer helfen.</li>
         <li>Tipp: Über „Teilen → Zum Home-Bildschirm“ startet die App wie eine richtige App im Vollbild.</li>
       </ul></section>
-    ${DONATE_URL ? `<section class="card"><h2>Bass-Lehrer unterstützen</h2>
-      <p>Die App ist kostenlos, ohne Werbung und ohne Konto. Wenn sie dir beim Lernen hilft, kannst du die Weiterentwicklung mit einer kleinen Spende unterstützen. Freiwillig, alle Funktionen bleiben frei.</p>
-      <a class="btn donate-btn" href="${esc(DONATE_URL)}" target="_blank" rel="noopener">Spenden ♥</a></section>` : ''}`;
+    <section class="card about" id="ueber"><h2>Über diese App: Hinweis zu KI</h2>
+      <p>Diese App ist mit dem KI-Modell <b>Claude</b> von Anthropic entstanden. Programmcode, Lektionstexte, Übungen, eigene Songs
+      und diese Hilfetexte wurden von der KI erzeugt.</p>
+      <p>Der Mensch dahinter, <b>Marco</b>, hat die Idee eingebracht, die Anforderungen und die Reihenfolge der Inhalte festgelegt
+      und die Ergebnisse geprüft, bevor sie veröffentlicht wurden (Review).</p>
+      <p class="muted small">Die Lektionen sind ein Übungsangebot und ersetzen keinen Unterricht. Wenn dir etwas falsch vorkommt, verlass dich
+      auf dein Gehör und eine zweite Quelle.</p></section>`;
+  if (arg === 'ueber') setTimeout(() => $('#ueber', view)?.scrollIntoView({ block: 'start' }), 0);
 
   const $dev = $('.dev', view);
   async function fillDevices() {
