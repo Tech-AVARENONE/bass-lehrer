@@ -1,10 +1,36 @@
 # Bass-Lehrer
 
-Eine kostenlose Web-App, mit der du E-Bass von Grund auf lernst. Sie hört dir über den Audio-Eingang zu, zeigt dir auf dem Griffbrett, was du spielen sollst, und sagt dir sofort, ob Ton und Timing stimmen.
+**Kostenlos E-Bass lernen, mit einer App als geduldigem Lehrer.**
+Bass-Lehrer ist eine Web-App für Mac und iPad. Sie hört über den Audio-Eingang zu, zeigt auf dem Griffbrett, was du spielen sollst, und sagt dir sofort, ob Ton und Timing stimmen. Gedacht für komplette Anfänger, die keine Noten können und kein Geld für Lern-Plattformen oder Unterricht ausgeben möchten.
 
 **App öffnen:** https://tech-avarenone.github.io/bass-lehrer/
 
-## Was die App kann
+[![Erklärvideo ansehen (ca. 1:40 Min.)](docs/erklaervideo-vorschau.png)](docs/bass-lehrer-erklaervideo.mp4)
+
+▶ [Erklärvideo ansehen (MP4, ca. 1:40 Min., ohne Ton)](docs/bass-lehrer-erklaervideo.mp4)
+
+## Warum es die App gibt
+
+YouTube-Videos zeigen, wie etwas klingt, aber sie hören nicht zurück. Ohne Notenkenntnisse und ohne Gefühl dafür, wie ein Ton klingen soll, fehlt die Rückmeldung, ob man es richtig macht. Bass-Lehrer schließt diese Lücke: Der Bass geht über den Verstärker und einen Klinke-auf-USB-C-Adapter direkt in den Mac oder das iPad, die App erkennt jeden gespielten Ton und gibt sofort Feedback. Das Griffbrett steht im Mittelpunkt, Notenzeile und Tab laufen parallel mit, damit man das Notenlesen nebenbei lernt.
+
+Die Inhalte bauen aufeinander auf: zuerst Stimmen, Haltung, Rhythmus und Notennamen, danach Grooves aus Funk, Soul, Jazz und Acid Jazz. Geplant ist eine tägliche Übungszeit von 30 bis 45 Minuten.
+
+## Einblicke
+
+| | |
+|---|---|
+| ![Heute: Tagesplan und Wochenziel](docs/screenshots/01-heute.png) | ![Lektionen mit Stufen und Sternen](docs/screenshots/02-lektionen.png) |
+| **Heute:** Tagesplan für 30 bis 45 Minuten, Wochenziel, Sterne | **Lektionen:** Lernpfad von den Grundlagen bis Acid Jazz |
+| ![Lektion mit Live-Feedback](docs/screenshots/03-lektion-live-feedback.png) | ![Stimmgerät](docs/screenshots/04-stimmgeraet.png) |
+| **Live-Feedback:** Griffbrett, Notenzeile und Tab gleichzeitig | **Stimmgerät:** zeigt, ob eine Saite zu tief oder zu hoch ist |
+| ![Griffbrett](docs/screenshots/05-griffbrett.png) | ![Rhythmus-Bewertung](docs/screenshots/06-rhythmus.png) |
+| **Griffbrett:** antippen, anhören, gleiche Töne finden | **Rhythmus:** Abweichung zum Metronom in Millisekunden |
+| ![Gehörbildung](docs/screenshots/07-gehoerbildung.png) | ![Song-Modus](docs/screenshots/08-song.png) |
+| **Hören:** Töne, Motive, Intervalle und Grundtöne erkennen | **Songs:** ganze Stücke mit Notenbild, Tab und Schlagzeug |
+| ![Noten lesen](docs/screenshots/09-noten-lesen.png) | ![Hinweis zu KI in der App](docs/screenshots/10-ki-hinweis.png) |
+| **Noten lesen:** Lesetrainer in fünf Stufen | **Transparenz:** Hinweis zur KI-Entstehung in der App |
+
+## Funktionen
 
 - **Stimmgerät** für 4-Saiter (E-A-D-G) mit Referenztönen
 - **Griffbrett** bis zum 12. Bund: antippen zum Anhören, gespielte Töne werden angezeigt
@@ -27,7 +53,16 @@ Eine kostenlose Web-App, mit der du E-Bass von Grund auf lernst. Sie hört dir �
 
 ## So schließt du den Bass an
 
-Verstärker (Kopfhörer- oder Line-Ausgang) → Klinke-auf-USB-C-Adapter → Mac oder iPad. In der App oben rechts auf **Audio starten** tippen und den Mikrofonzugriff erlauben.
+```
+E-Bass → Verstärker (Kopfhörer- oder Line-Ausgang) → Klinke-auf-USB-C-Adapter → Mac oder iPad
+```
+
+1. Bass am Verstärker einstecken, Verstärker leise stellen.
+2. Kabel vom Kopfhörer- oder Line-Ausgang des Verstärkers über den Adapter an den Mac oder das iPad.
+3. Die App im Browser öffnen (Safari oder Chrome), oben rechts auf **Audio starten** tippen und den Mikrofonzugriff erlauben.
+4. Am Mac in den **Einstellungen** der App den Adapter als Eingang wählen. Auf dem iPad passiert das automatisch.
+5. Einmal **Latenz messen** (Einstellungen), damit die Rhythmus-Bewertung fair ist.
+6. Mit der ersten Lektion „Einrichten und Stimmen“ loslegen.
 
 ## Mac oder iPad?
 
@@ -48,7 +83,7 @@ Hinweise fürs iPad:
 
 ## Ohne Bass ausprobieren
 
-In den Einstellungen den **Testmodus** einschalten: Dann zählt ein Klick aufs Griffbrett als gespielter Ton.
+In den Einstellungen den **Testmodus** einschalten: Dann zählt ein Klick aufs Griffbrett als gespielter Ton. So sind auch das Erklärvideo und die Screenshots entstanden.
 
 ## Technik
 
@@ -74,4 +109,18 @@ js/songs.js         eingebaute Songs, Import (Guitar Pro, MusicXML)
 js/score.js         Notenbild mit Rhythmus (Songs, Lesetrainer)
 js/reading.js       Lesetrainer (Phrasen je Stufe)
 vendor/alphatab/    alphaTab (MPL-2.0), nur zum Einlesen von Dateien
+docs/               Erklärvideo und Screenshots
+tools/demo-video/   Playwright-Skript, das Video und Screenshots im Testmodus aufnimmt
 ```
+
+## Hinweis zur Entstehung (KI-Transparenz)
+
+Diese App ist **mit dem KI-Modell Claude von Anthropic entwickelt** worden. Programmcode, Lektionstexte, Übungen, die eigenen Songs, die Hilfetexte, dieses README, die Screenshots und das Erklärvideo wurden von der KI erzeugt. Das Video ist eine automatisierte Bildschirmaufnahme der echten App (Playwright), ohne erfundene Inhalte.
+
+**Mensch als Ideengeber und Reviewer:** Marco hat die Idee eingebracht, die Anforderungen und die Reihenfolge der Inhalte festgelegt und jede Änderung geprüft, bevor sie veröffentlicht wurde.
+
+Der Hinweis steht auch in der App (Fußzeile und Einstellungen → „Über diese App“). Er soll offenlegen, welche Inhalte KI-generiert sind, so wie es die Transparenzregeln für KI-Inhalte (z. B. Art. 50 der EU-KI-Verordnung) anstreben. Er ist eine freiwillige Kennzeichnung und keine rechtliche Bewertung.
+
+## Lizenz
+
+GPL-3.0, siehe [LICENSE](LICENSE). alphaTab steht unter der MPL-2.0 (siehe `vendor/alphatab/LICENSE`).
