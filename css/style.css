@@ -71,10 +71,6 @@ main { max-width: 1180px; margin: 0 auto; padding: 1rem; }
 .stats div { background: var(--card2); border-radius: 12px; padding: .7rem 1rem; min-width: 110px; }
 .stats b { display: block; font-size: 1.6rem; }
 .stats span { color: var(--muted); font-size: .85rem; }
-.week { display: flex; gap: .5rem; align-items: flex-end; height: 80px; max-width: 360px; }
-.week .day { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
-.week .bar { width: 100%; background: var(--accent2); border-radius: 4px 4px 0 0; min-height: 3px; }
-.week span { font-size: .7rem; color: var(--muted); }
 .plan { list-style: none; padding: 0; margin: 0; counter-reset: p; }
 .plan li a { display: block; padding: .8rem 1rem; margin-bottom: .5rem; background: var(--card2); border-radius: 12px; color: var(--text); text-decoration: none; }
 .plan li a:hover { background: var(--line); }
@@ -249,3 +245,36 @@ body.test-mode .test-badge { display: block; }
   main { padding: .6rem; }
   .card { padding: 1rem; }
 }
+
+/* Wochenziel, Sterne, Meilensteine, Wiederholung */
+.stats b small { font-size: .9rem; color: var(--muted); font-weight: 600; }
+.stats .goal-done { background: rgba(60, 207, 122, .15); outline: 1px solid var(--good); }
+.wk { max-width: 380px; margin-top: .4rem; }
+.wk-bars { position: relative; display: flex; gap: .5rem; align-items: flex-end; height: 64px; }
+.wk-col { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.wk-col .bar { width: 100%; background: var(--accent2); border-radius: 4px 4px 0 0; min-height: 3px; }
+.wk-col.reached .bar { background: var(--good); }
+.goal-line { position: absolute; left: 0; right: 0; border-top: 2px dashed rgba(255, 255, 255, .35); pointer-events: none; }
+.wk-labels { display: flex; gap: .5rem; }
+.wk-labels span { flex: 1; text-align: center; font-size: .7rem; color: var(--muted); }
+.wk-labels .today { color: var(--text); font-weight: 700; }
+.wk-labels .reached { color: var(--good); }
+.stars { color: var(--ok); letter-spacing: .05em; white-space: nowrap; }
+.step-meta { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; font-size: .9rem; margin: -.2rem 0 .6rem; }
+.step-meta:empty { display: none; }
+.vchip { background: rgba(79, 157, 255, .15); color: var(--accent); border-radius: 8px; padding: .05rem .5rem; font-weight: 600; }
+.tempo-goal { margin-left: .4rem; }
+.ladder { margin-top: .4rem; }
+.badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; }
+.badge { background: var(--card2); border-radius: 12px; padding: .7rem .8rem; display: flex; flex-direction: column; gap: .15rem; border: 1px solid transparent; }
+.badge .bi { font-size: 1.5rem; line-height: 1.2; }
+.badge.got { border-color: rgba(242, 193, 78, .5); }
+.badge.locked { opacity: .45; }
+.mchip { display: inline-block; font-size: .75rem; font-weight: 600; border-radius: 8px; padding: 0 .45rem; margin-left: .3rem; vertical-align: 1px; background: var(--card2); color: var(--muted); }
+.mchip.m-gefestigt { color: var(--accent); }
+.mchip.m-gemeistert { color: var(--ok); }
+.lstars { color: var(--ok); font-weight: 600; }
+.nbadge { display: inline-block; min-width: 1.2em; margin-left: .3rem; padding: 0 .3rem; border-radius: 9px; background: var(--ok); color: #420; font-size: .75rem; font-weight: 700; text-align: center; }
+.nbadge[hidden] { display: none; }
+.summary { padding-left: 1.2rem; }
+.summary li { margin-bottom: .5rem; }

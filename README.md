@@ -12,7 +12,11 @@ Eine kostenlose Web-App, mit der du E-Bass von Grund auf lernst. Sie hört dir �
 - **Griffbrett-Quiz:** Ton wird angezeigt, du suchst und spielst ihn
 - **13 Lektionen** mit Live-Feedback: Grundlagen (Stimmen, Haltung, Saiten, Rhythmus, Notennamen, Tonleiter, Grundton-Quinte, Achtel), dann Funk, Soul, Jazz (Walking Bass) und Acid Jazz. Alle Grooves sind eigene Übungsgrooves.
 - **Rhythmus-Bewertung** zum Metronom (pünktlich / knapp / daneben, in Millisekunden) mit Latenz-Kalibrierung
-- **Tagesplan** für 30 bis 45 Minuten, Übungszeit und Tage in Folge
+- **Tagesplan** für 30 bis 45 Minuten: Aufwärmen, fällige Wiederholungen, neue Lektion, Quiz, frei spielen
+- **Wiederholen in wachsenden Abständen:** Geschaffte Lektionen kommen nach 1, 3, 7, 14 und 30 Tagen zurück, gemischt aus mehreren Lektionen. Jede Wiederholung wird etwas anspruchsvoller (ohne Notennamen, schneller, nur nach Noten und Tab). Stufen: 🌱 gelernt → 🌿 gefestigt → 🌳 gemeistert
+- **Sterne und Rekorde:** 1 bis 3 Sterne pro Übung, Tempo-Rekord pro Rhythmusübung
+- **Tempo-Treppe:** Rhythmusübungen starten langsamer und werden bei 90 % automatisch 5 BPM schneller, bis zum Zieltempo
+- **Wochenziel** statt Druck durch Serien: z. B. an 5 von 7 Tagen mindestens 20 Minuten (einstellbar), dazu leise **Meilensteine**
 - Fortschritt bleibt lokal im Browser gespeichert, kein Konto, keine Kosten
 - **Fortschritt sichern und laden** als kleine Datei (z. B. über iCloud Drive), um zwischen Mac und iPad zu wechseln oder eine Sicherung zu haben
 
@@ -58,5 +62,6 @@ js/audio.js         Eingang, Referenzton-Synth, Metronom
 js/fretboard.js     Griffbrett (SVG)
 js/notation.js      Notenzeile und Tabulatur (SVG)
 js/tuner.js         Stimmgerät
-js/progress.js      Fortschritt und Einstellungen (localStorage)
+js/progress.js      Fortschritt, Bestwerte, Wiederholungsplan, Wochenziel (localStorage)
+js/badges.js        Meilensteine
 ```
