@@ -121,6 +121,10 @@ Diese App ist **mit dem KI-Modell Claude von Anthropic entwickelt** worden. Prog
 
 Der Hinweis steht auch in der App (Fußzeile und Einstellungen → „Über diese App“). Er soll offenlegen, welche Inhalte KI-generiert sind, so wie es die Transparenzregeln für KI-Inhalte (z. B. Art. 50 der EU-KI-Verordnung) anstreben. Er ist eine freiwillige Kennzeichnung und keine rechtliche Bewertung.
 
+## Mitmachen
+
+Fehler, Ideen und vor allem Hinweise auf fachliche Fehler in den Lektionen sind willkommen. Wie das geht, steht in [CONTRIBUTING.md](CONTRIBUTING.md). Es gilt der [Verhaltenskodex](CODE_OF_CONDUCT.md). Sicherheitslücken bitte vertraulich melden, siehe [SECURITY.md](SECURITY.md).
+
 ## Lizenz
 
 GPL-3.0, siehe [LICENSE](LICENSE). alphaTab steht unter der MPL-2.0 (siehe `vendor/alphatab/LICENSE`).
