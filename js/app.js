@@ -6,10 +6,15 @@ import { Fretboard } from './fretboard.js';
 import { renderNotation } from './notation.js';
 import { TunerView } from './tuner.js';
 import { LESSONS, UNITS, lessonById } from './lessons.js';
-import { store } from './progress.js';
+import { store, masteryOf, REVIEW_DAYS } from './progress.js';
+import { BADGES, checkBadges } from './badges.js';
 
 store.load();
 setNaming(store.s.naming);
+// Nur Lektionen mit Übungen (Spielen, Rhythmus, Quiz) kommen zur Wiederholung.
+const reviewable = l => !!l && l.steps.some(st => ['play', 'rhythm', 'quiz'].includes(st.type));
+for (const id of Object.keys(store.data.review)) if (!reviewable(lessonById(id))) delete store.data.review[id];
+const dueList = () => store.dueLessons().map(lessonById).filter(reviewable);
 
 const engine = new AudioEngine();
 const listener = new Listener(engine, () => store.s);
@@ -78,8 +83,10 @@ setInterval(() => {
   if (performance.now() - listener.lastSignal < 20000) {
     store.addPractice(1);
     if (Math.random() < 0.07) store.save();
+    if (++practiceTicks % 60 === 0) announceBadges();
   }
 }, 1000);
+let practiceTicks = 0;
 window.addEventListener('pagehide', () => store.save());
 
 // ---------------------------------------------------------------- Hilfen
@@ -90,6 +97,21 @@ function toast(msg, ms = 3000) {
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+/** Neu erreichte Meilensteine kurz anzeigen. */
+function announceBadges() {
+  const fresh = checkBadges(store);
+  fresh.forEach((b, i) => setTimeout(() => toast(`${b.icon} Meilenstein erreicht: ${b.title}. ${b.desc}`, 4500), 1200 + i * 4700));
+  return fresh;
+}
+
+const starStr = n => '★'.repeat(n) + '☆'.repeat(Math.max(0, 3 - n));
+const fmtDate = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }); };
+function daysUntil(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  return Math.round((new Date(y, m - 1, d) - t) / 86400000);
 }
 
 async function playRef(midi, dur = 1.2) {
@@ -128,31 +150,37 @@ function notesMatch(played, target) {
 }
 
 // ---------------------------------------------------------------- Router
-const routes = { heute: viewToday, lektionen: viewLessons, lektion: viewLesson, stimmen: viewTuner, griffbrett: viewFretboard, einstellungen: viewSettings };
+const routes = { heute: viewToday, lektionen: viewLessons, lektion: viewLesson, wiederholen: viewReview, stimmen: viewTuner, griffbrett: viewFretboard, einstellungen: viewSettings };
 
 function route() {
   leaveView();
   const [name, arg] = (location.hash.slice(1) || 'heute').split('/');
   (routes[name] || viewToday)(arg);
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + (name === 'lektion' ? 'lektionen' : name)));
+  const due = dueList().length;
+  const $nb = $('#due-badge');
+  if ($nb) { $nb.textContent = due || ''; $nb.hidden = !due; }
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
 
 // ---------------------------------------------------------------- Heute
 function nextLesson() { return LESSONS.find(l => !store.isDone(l.id)) || LESSONS[LESSONS.length - 1]; }
-function lastDoneLesson() {
-  const done = LESSONS.filter(l => store.isDone(l.id));
-  return done[done.length - 1];
-}
 
 function viewToday() {
+  announceBadges();
   const nl = nextLesson();
-  const rep = lastDoneLesson();
-  const days = store.lastDays(7);
-  const maxMin = Math.max(30, ...days.map(d => d.min));
+  const wk = store.week();
+  const maxMin = Math.max(store.s.dailyGoalMin * 1.5, ...wk.days.map(d => d.min));
+  const goalPct = Math.round(store.s.dailyGoalMin / maxMin * 100);
   const doneCount = LESSONS.filter(l => store.isDone(l.id)).length;
   const firstTime = doneCount === 0;
+  const due = dueList();
+  const earned = BADGES.filter(b => store.data.badges[b.id]);
+  const minToday = store.minutesToday();
+  const repItem = due.length
+    ? `<li><a href="#wiederholen"><span class="pt">10 Min.</span> <b>Wiederholen: ${due.length} ${due.length === 1 ? 'Lektion' : 'Lektionen'} fällig</b><br><span class="muted">${esc(due.slice(0, 3).map(l => l.title).join(', '))}${due.length > 3 ? ' …' : ''}. Gemischt geübt, jedes Mal etwas anspruchsvoller.</span></a></li>`
+    : doneCount ? `<li><a href="#wiederholen/frei"><span class="pt">10 Min.</span> <b>Festigen (freiwillig)</b><br><span class="muted">Heute ist keine Wiederholung fällig. Hol dir Sterne bei Übungen, die noch wackeln.</span></a></li>` : '';
   view.innerHTML = `
     <section class="card hero">
       <h1>${firstTime ? 'Willkommen! Lass uns Bass spielen.' : 'Schön, dass du wieder da bist.'}</h1>
@@ -160,17 +188,24 @@ function viewToday() {
         ? 'Ich führe dich Schritt für Schritt: erst Stimmen und Grundlagen, dann Grooves aus Funk, Soul, Jazz und Acid Jazz. Plane 30 bis 45 Minuten am Tag ein.'
         : `Du hast ${doneCount} von ${LESSONS.length} Lektionen geschafft. Weiter geht's mit <b>${esc(nl.title)}</b>.`}</p>
       <div class="stats">
-        <div><b>${store.minutesToday()}</b><span>Min. heute</span></div>
-        <div><b>${store.streak()}</b><span>Tage in Folge</span></div>
+        <div><b>${minToday}<small>/${store.s.dailyGoalMin}</small></b><span>Min. heute</span></div>
+        <div class="${wk.done ? 'goal-done' : ''}"><b>${wk.reached}<small>/${wk.goal}</small></b><span>Wochenziel (Tage)</span></div>
+        <div><b>${store.totalStars()}</b><span>Sterne</span></div>
         <div><b>${doneCount}/${LESSONS.length}</b><span>Lektionen</span></div>
       </div>
-      <div class="week">${days.map(d => `<div class="day"><div class="bar" style="height:${Math.round(d.min / maxMin * 100)}%"></div><span>${d.day}</span></div>`).join('')}</div>
+      <div class="wk" title="Diese Woche. Die gestrichelte Linie ist dein Tagesziel von ${store.s.dailyGoalMin} Minuten.">
+        <div class="wk-bars"><div class="goal-line" style="bottom:${goalPct}%"></div>
+          ${wk.days.map(d => `<div class="wk-col ${d.reached ? 'reached' : ''}"><div class="bar" style="height:${Math.round(d.min / maxMin * 100)}%"></div></div>`).join('')}</div>
+        <div class="wk-labels">${wk.days.map(d => `<span class="${d.today ? 'today' : ''} ${d.reached ? 'reached' : ''}">${d.reached ? '✓ ' : ''}${d.day}</span>`).join('')}</div>
+      </div>
+      <p class="muted small">${wk.done ? 'Wochenziel geschafft! Alles, was jetzt noch kommt, ist Bonus.'
+        : `Wochenziel: an ${wk.goal} von 7 Tagen mindestens ${store.s.dailyGoalMin} Minuten. Pausentage sind eingeplant.`}</p>
     </section>
     <section class="card">
       <h2>Dein Plan für heute (ca. 40 Min.)</h2>
       <ol class="plan">
         <li><a href="#stimmen"><span class="pt">5 Min.</span> <b>Stimmen und Aufwärmen</b><br><span class="muted">Stimm deinen Bass und spiel ein paar leere Saiten im Wechselschlag.</span></a></li>
-        ${rep ? `<li><a href="#lektion/${rep.id}"><span class="pt">10 Min.</span> <b>Wiederholen: ${esc(rep.title)}</b><br><span class="muted">Was du gestern gelernt hast, festigst du heute.</span></a></li>` : ''}
+        ${repItem}
         <li><a href="#lektion/${nl.id}"><span class="pt">15 Min.</span> <b>Neu: ${esc(nl.title)}</b><br><span class="muted">${esc(nl.goal)}</span></a></li>
         <li><a href="#griffbrett/quiz"><span class="pt">5 Min.</span> <b>Griffbrett-Quiz</b><br><span class="muted">Noten finden: so lernst du die Notennamen nebenbei.</span></a></li>
         <li><a href="#griffbrett"><span class="pt">5 Min.</span> <b>Frei spielen</b><br><span class="muted">Probier Töne aus. Die App zeigt dir, was du spielst.</span></a></li>
@@ -178,21 +213,41 @@ function viewToday() {
     </section>
     ${!engine.inputActive ? `<section class="card note-card"><p><b>Tipp:</b> Tippe oben rechts auf <b>Audio starten</b>, damit ich dich hören kann.
       ${isIOS ? 'Auf dem iPad: Stecke den Adapter vor dem Start ein, iPadOS nimmt dann automatisch ihn als Eingang.' : ''}</p></section>` : ''}
+    <section class="card">
+      <div class="row-between"><h2>Meilensteine</h2><span class="muted small">${earned.length} von ${BADGES.length}</span></div>
+      <div class="badges">${BADGES.map(b => {
+        const got = store.data.badges[b.id];
+        return `<div class="badge ${got ? 'got' : 'locked'}" title="${esc(b.desc)}${got ? ' (' + got.split('-').reverse().join('.') + ')' : ''}">
+          <span class="bi">${got ? b.icon : '🔒'}</span><b>${esc(b.title)}</b><span class="muted small">${esc(b.desc)}</span></div>`;
+      }).join('')}</div>
+    </section>
   `;
 }
 
 // ---------------------------------------------------------------- Lektionsliste
+function masteryChip(id) {
+  const r = store.reviewOf(id);
+  if (!r) return '';
+  const m = masteryOf(r.level);
+  const d = daysUntil(r.due);
+  const when = d <= 0 ? 'Wiederholung fällig' : d === 1 ? 'Wiederholung morgen' : `Wiederholung in ${d} Tagen`;
+  return `<span class="mchip m-${m.name}" title="${when}">${m.icon} ${m.name}${d <= 0 ? ' · fällig' : ''}</span>`;
+}
+
 function viewLessons() {
-  view.innerHTML = UNITS.map(u => {
+  view.innerHTML = `<section class="card note-card"><p class="small">
+      <b>So festigst du:</b> Geschaffte Lektionen kommen nach 1, 3, 7, 14 und 30 Tagen zur <a href="#wiederholen">Wiederholung</a> zurück.
+      Jede bestandene Wiederholung hebt die Stufe: 🌱 gelernt → 🌿 gefestigt → 🌳 gemeistert.</p></section>` + UNITS.map(u => {
     const ls = LESSONS.filter(l => l.unit === u);
     return `<section class="card"><h2>${u}</h2><ul class="lesson-list">
       ${ls.map(l => {
         const n = LESSONS.indexOf(l) + 1;
         const done = store.isDone(l.id);
+        const st = store.starsOfLesson(l);
         return `<li class="${done ? 'done' : ''}"><a href="#lektion/${l.id}">
           <span class="ln">${done ? '✓' : n}</span>
-          <span class="lt"><b>${esc(l.title)}</b><br><span class="muted">${esc(l.goal)}</span></span>
-          <span class="lm">${l.minutes} Min.</span></a></li>`;
+          <span class="lt"><b>${esc(l.title)}</b> ${masteryChip(l.id)}<br><span class="muted">${esc(l.goal)}</span></span>
+          <span class="lm">${st.got ? `<span class="lstars">★ ${st.got}/${st.max}</span><br>` : ''}${l.minutes} Min.</span></a></li>`;
       }).join('')}
     </ul></section>`;
   }).join('');
@@ -202,19 +257,139 @@ function viewLessons() {
 function viewLesson(id) {
   const lesson = lessonById(id) || LESSONS[0];
   store.data.last = lesson.id; store.save();
-  let stepIdx = 0;
+  let startIdx = 0;
   const firstOpen = lesson.steps.findIndex((st, i) => st.type !== 'info' && !store.isStepDone(lesson.id, i));
-  if (firstOpen > 0 && store.isStepDone(lesson.id, 0)) stepIdx = firstOpen;
+  if (firstOpen > 0 && store.isStepDone(lesson.id, 0)) startIdx = firstOpen;
 
+  runSession({
+    unit: lesson.unit, title: lesson.title, back: '#lektionen', backLabel: '‹ Lektionen',
+    items: lesson.steps.map((st, i) => ({ lesson, idx: i, st, variant: null })),
+    startIdx,
+    isDone: i => store.isStepDone(lesson.id, i),
+    onDone(i) {
+      store.markStep(lesson.id, i);
+      const all = lesson.steps.every((st, k) => st.type === 'info' || store.isStepDone(lesson.id, k));
+      if (all && !store.isDone(lesson.id)) {
+        store.markLesson(lesson.id);
+        if (!reviewable(lesson)) delete store.data.review[lesson.id];
+        toast(reviewable(lesson) ? 'Lektion geschafft! 🎉 Morgen kommt sie zur ersten Wiederholung.' : 'Lektion geschafft! 🎉', 4000);
+      }
+    },
+    onFinish() {
+      const idx = LESSONS.indexOf(lesson);
+      location.hash = store.isDone(lesson.id) && LESSONS[idx + 1] ? '#heute' : '#lektionen';
+    },
+  });
+}
+
+// ---------------------------------------------------------------- Wiederholung
+// Vertiefung: Mit jeder Stufe wird dieselbe Übung etwas anspruchsvoller.
+const VARIANT_TEXT = {
+  noNames: 'ohne Notennamen auf dem Griffbrett',
+  faster: 'Zieltempo 10 BPM schneller',
+  notesOnly: 'nur nach Noten und Tab, das Griffbrett zeigt nichts',
+  wider: 'größerer Bereich bis Bund 7',
+  sharps: 'mit ♯-Tönen',
+};
+function variantFor(st, level) {
+  if (!level) return null;
+  if (st.type === 'rhythm') return level >= 2 ? { noNames: true, faster: true } : { noNames: true };
+  if (st.type === 'play') return level >= 3 ? { notesOnly: true } : { noNames: true };
+  if (st.type === 'quiz') return level >= 3 ? { wider: true, sharps: true } : { wider: true };
+  return null;
+}
+function variantLabel(v) { return v ? Object.keys(v).filter(k => v[k]).map(k => VARIANT_TEXT[k]).join(', ') : ''; }
+
+function pickReviewItems(lessons) {
+  // Pro Lektion bis zu zwei Übungen, die schwächsten zuerst; dann reihum gemischt.
+  const per = lessons.map(l => {
+    const level = (store.reviewOf(l.id) || {}).level || 0;
+    const cand = l.steps.map((st, idx) => ({ st, idx })).filter(x => ['play', 'rhythm', 'quiz'].includes(x.st.type));
+    cand.forEach(x => { x.stars = (store.getBest(`${l.id}:${x.idx}`) || {}).stars || 0; x.r = Math.random(); });
+    cand.sort((a, b) => a.stars - b.stars || a.r - b.r);
+    return cand.slice(0, 2).sort((a, b) => a.idx - b.idx).map(x => ({ lesson: l, idx: x.idx, st: x.st, variant: variantFor(x.st, level) }));
+  });
+  const out = [];
+  for (let k = 0; out.length < per.flat().length; k++) per.forEach(list => { if (list[k]) out.push(list[k]); });
+  return out;
+}
+
+function viewReview(arg) {
+  const doneLessons = LESSONS.filter(l => store.isDone(l.id) && reviewable(l));
+  const due = dueList();
+  const voluntary = !due.length;
+  if (!doneLessons.length) {
+    view.innerHTML = `<section class="card"><h1>Wiederholen</h1><p>Sobald du deine erste Lektion geschafft hast, plane ich hier die Wiederholungen ein:
+      nach 1, 3, 7, 14 und 30 Tagen. So bleibt das Gelernte hängen.</p><a class="btn" href="#lektion/${nextLesson().id}">Zur nächsten Lektion</a></section>`;
+    return;
+  }
+  if (voluntary && arg !== 'frei') {
+    const nd = store.nextDue();
+    view.innerHTML = `<section class="card"><h1>Wiederholen</h1>
+      <p>Heute ist nichts fällig. 🎉 ${nd ? `Die nächste Wiederholung ist am <b>${fmtDate(nd)}</b>.` : ''}</p>
+      <p>Du kannst trotzdem freiwillig festigen: Ich suche dir Übungen mit wenigen Sternen heraus. Das zählt für Sterne und Rekorde, verschiebt aber den Plan nicht.</p>
+      <a class="btn" href="#wiederholen/frei">Freiwillig festigen</a></section>`;
+    return;
+  }
+  const lessons = voluntary
+    ? [...doneLessons].sort((a, b) => { const x = store.starsOfLesson(a), y = store.starsOfLesson(b); return x.got / x.max - y.got / y.max; }).slice(0, 3)
+    : due.slice(0, 3);
+  const items = pickReviewItems(lessons);
+  const passed = new Set(), skipped = new Set(), recorded = new Set();
+
+  function lessonItems(l) { return items.map((it, i) => (it.lesson === l ? i : -1)).filter(i => i >= 0); }
+  function record(l) {
+    if (voluntary || recorded.has(l.id)) return;
+    const all = lessonItems(l).every(i => passed.has(i));
+    if (!all) return;
+    recorded.add(l.id);
+    const r = store.reviewResult(l.id, true);
+    const m = masteryOf(r.level);
+    toast(`${l.title}: ${m.icon} ${m.name}. Nächste Wiederholung in ${REVIEW_DAYS[Math.min(r.level, REVIEW_DAYS.length - 1)]} Tagen.`, 4500);
+  }
+
+  runSession({
+    unit: voluntary ? 'Freiwillig festigen' : 'Wiederholung', title: lessons.map(l => l.title).join(' · '),
+    back: '#heute', backLabel: '‹ Heute',
+    items, startIdx: 0,
+    isDone: i => passed.has(i),
+    onDone(i) { passed.add(i); skipped.delete(i); record(items[i].lesson); },
+    onNext(i) { if (!passed.has(i)) skipped.add(i); },
+    onFinish() {
+      const rows = lessons.map(l => {
+        const idx = lessonItems(l);
+        let txt;
+        if (voluntary) txt = `${idx.filter(i => passed.has(i)).length} von ${idx.length} Übungen geschafft`;
+        else if (recorded.has(l.id)) { const r = store.reviewOf(l.id); txt = `${masteryOf(r.level).icon} ${masteryOf(r.level).name}, nächste Wiederholung ${fmtDate(r.due)}`; }
+        else if (idx.some(i => skipped.has(i))) { store.reviewResult(l.id, false); txt = 'noch nicht sicher: kommt morgen wieder'; }
+        else txt = 'nicht ganz durchgespielt, bleibt fällig';
+        return `<li><b>${esc(l.title)}</b><br><span class="muted">${txt}</span></li>`;
+      }).join('');
+      announceBadges();
+      const left = dueList().length;
+      view.innerHTML = `<section class="card"><h1>${voluntary ? 'Gut gefestigt!' : 'Wiederholung beendet'}</h1>
+        <ul class="summary">${rows}</ul>
+        <p>${left ? `Es ${left === 1 ? 'ist noch 1 Lektion' : `sind noch ${left} Lektionen`} fällig.` : 'Für heute ist alles wiederholt.'}</p>
+        <div class="step-actions">${left ? '<a class="btn" href="#wiederholen">Weiter wiederholen</a>' : ''}<a class="btn ${left ? 'ghost' : ''}" href="#heute">Zurück zu Heute</a></div></section>`;
+      window.scrollTo(0, 0);
+    },
+  });
+}
+
+// ---------------------------------------------------------------- Übungs-Ablauf (Lektion und Wiederholung)
+function runSession(cfg) {
+  const { items } = cfg;
+  let stepIdx = cfg.startIdx || 0;
   view.innerHTML = `
     <div class="lesson">
       <div class="lesson-head">
-        <a href="#lektionen" class="back">‹ Lektionen</a>
-        <div><span class="unit">${lesson.unit}</span><h1>${esc(lesson.title)}</h1></div>
+        <a href="${cfg.back}" class="back">${cfg.backLabel}</a>
+        <div><span class="unit">${esc(cfg.unit)}</span><h1>${esc(cfg.title)}</h1></div>
         <div class="steps-dots"></div>
       </div>
       <section class="card step-card">
         <h2 class="step-title"></h2>
+        <div class="step-meta"></div>
         <div class="step-body"></div>
         <div class="feedback" aria-live="polite"></div>
         <div class="step-actions"></div>
@@ -231,52 +406,69 @@ function viewLesson(id) {
 
   const fb = new Fretboard($('.fb-wrap', view), { labelMode: store.s.labels, onClick: (s, f) => fretClick(fb, s, f) });
   const $title = $('.step-title', view), $body = $('.step-body', view), $fbk = $('.feedback', view), $act = $('.step-actions', view);
-  const $dots = $('.steps-dots', view), $nt = $('.nt-wrap', view), $board = $('.board-card', view);
+  const $dots = $('.steps-dots', view), $nt = $('.nt-wrap', view), $board = $('.board-card', view), $meta = $('.step-meta', view);
   let runner = null;
 
   function feedback(text, kind = '') { $fbk.className = 'feedback ' + kind; $fbk.innerHTML = text; }
   function dots() {
-    $dots.innerHTML = lesson.steps.map((st, i) => `<span class="dot ${i === stepIdx ? 'cur' : ''} ${store.isStepDone(lesson.id, i) ? 'ok' : ''}" title="Schritt ${i + 1}"></span>`).join('');
+    $dots.innerHTML = items.map((it, i) => {
+      const b = store.getBest(`${it.lesson.id}:${it.idx}`);
+      return `<span class="dot ${i === stepIdx ? 'cur' : ''} ${cfg.isDone(i) ? 'ok' : ''}" title="Schritt ${i + 1}${b && b.stars ? ': ' + starStr(b.stars) : ''}"></span>`;
+    }).join('');
   }
-  function stepDone() {
-    store.markStep(lesson.id, stepIdx);
-    dots();
-    const all = lesson.steps.every((st, i) => st.type === 'info' || store.isStepDone(lesson.id, i));
-    if (all && !store.isDone(lesson.id)) {
-      store.markLesson(lesson.id);
-      toast('Lektion geschafft! 🎉');
-    }
-    $('.go-next', view).classList.add('pulse');
+  function meta(last) {
+    const it = items[stepIdx];
+    if (['info', 'tune'].includes(it.st.type)) { $meta.innerHTML = ''; return; }
+    const b = store.getBest(`${it.lesson.id}:${it.idx}`);
+    const parts = [];
+    if (cfg.title !== it.lesson.title) parts.push(`<span class="muted">aus „${esc(it.lesson.title)}“</span>`);
+    if (it.variant) parts.push(`<span class="vchip">Vertiefung: ${esc(variantLabel(it.variant))}</span>`);
+    if (last) parts.push(`<span>Diesmal <span class="stars">${starStr(last.stars)}</span></span>`);
+    parts.push(b && b.stars ? `<span class="muted">Bestwert <span class="stars">${starStr(b.stars)}</span>${b.bpm ? ` · Rekord ${b.bpm} BPM` : ''}</span>` : '<span class="muted">Noch keine Sterne</span>');
+    $meta.innerHTML = parts.join('');
   }
 
   function show(i) {
     if (runner) runner.stop();
     runner = null;
-    stepIdx = Math.max(0, Math.min(lesson.steps.length - 1, i));
-    const st = lesson.steps[stepIdx];
-    $title.textContent = `Schritt ${stepIdx + 1} von ${lesson.steps.length}: ${st.title}`;
+    stepIdx = Math.max(0, Math.min(items.length - 1, i));
+    const it = items[stepIdx];
+    const st = it.st;
+    const key = `${it.lesson.id}:${it.idx}`;
+    $title.textContent = `Schritt ${stepIdx + 1} von ${items.length}: ${st.title}`;
     $body.innerHTML = ''; $act.innerHTML = ''; feedback('');
-    fb.clear(); fb.setLabelMode(store.s.labels); $nt.innerHTML = '';
+    const v = it.variant || {};
+    const labelMode = v.noNames || v.notesOnly ? 'none' : store.s.labels;
+    fb.clear(); fb.setLabelMode(labelMode); $nt.innerHTML = '';
     $board.hidden = st.type === 'info' || st.type === 'tune';
     $('.go-next', view).classList.remove('pulse');
     $('.go-prev', view).disabled = stepIdx === 0;
-    $('.go-next', view).textContent = stepIdx === lesson.steps.length - 1 ? 'Fertig ✓' : 'Weiter ›';
-    const ctx = { lesson, st, fb, $body, $act, $nt, feedback, stepDone };
-    if (st.type === 'info') { $body.innerHTML = st.html; store.markStep(lesson.id, stepIdx); }
+    $('.go-next', view).textContent = stepIdx === items.length - 1 ? 'Fertig ✓' : 'Weiter ›';
+    const stepDone = (res) => {
+      if (res) {
+        const better = store.recordResult(key, res);
+        if (better.bpm) toast(`Neuer Tempo-Rekord: ${res.bpm} BPM! 🚀`);
+        else if (better.stars) toast(`Neuer Bestwert: ${starStr(res.stars)}`);
+      }
+      cfg.onDone(stepIdx, res);
+      dots(); meta(res);
+      $('.go-next', view).classList.add('pulse');
+      announceBadges();
+    };
+    const ctx = { lesson: it.lesson, st, fb, $body, $act, $nt, feedback, stepDone, variant: v, best: store.getBest(key), labelMode };
+    if (st.type === 'info') { $body.innerHTML = st.html; cfg.onDone(stepIdx, null); }
     else if (st.type === 'tune') runner = tuneStep(ctx);
     else if (st.type === 'play') runner = playStep(ctx);
     else if (st.type === 'rhythm') runner = rhythmStep(ctx);
     else if (st.type === 'quiz') runner = quizStep(ctx);
-    dots();
+    dots(); meta();
   }
 
   $('.go-prev', view).addEventListener('click', () => show(stepIdx - 1));
   $('.go-next', view).addEventListener('click', () => {
-    if (stepIdx < lesson.steps.length - 1) show(stepIdx + 1);
-    else {
-      const idx = LESSONS.indexOf(lesson);
-      location.hash = store.isDone(lesson.id) && LESSONS[idx + 1] ? '#heute' : '#lektionen';
-    }
+    if (cfg.onNext) cfg.onNext(stepIdx);
+    if (stepIdx < items.length - 1) show(stepIdx + 1);
+    else { if (runner) runner.stop(); runner = null; cfg.onFinish(); }
   });
   onLeave(() => runner && runner.stop());
   show(stepIdx);
@@ -300,20 +492,24 @@ function tuneStep({ $body, feedback, stepDone }) {
 }
 
 // --- Schritt: Töne nacheinander spielen
-function playStep({ lesson, st, fb, $body, $act, $nt, feedback, stepDone }) {
+function playStep({ st, fb, $body, $act, $nt, feedback, stepDone, variant = {}, labelMode }) {
+  const blind = !!variant.notesOnly;   // Vertiefung: nur Noten/Tab, Griffbrett zeigt nichts an
+  const showNames = labelMode !== 'none';
   const items = st.notes.map(([s, f]) => ({ s, f, midi: midiAt(s, f) }));
   let idx = 0, states = [], mistakes = 0, demo = null;
-  $body.innerHTML = needAudioHint() + `<p>Spiel die markierten Töne nacheinander. Der <span class="chip target">blaue</span> Punkt ist der aktuelle Ton,
-    der <span class="chip next">umrandete</span> der nächste. Lass dir Zeit, es zählt nur der richtige Ton.</p>`;
+  $body.innerHTML = needAudioHint() + (blind
+    ? `<p>Diesmal ohne Hilfe auf dem Griffbrett: Lies die Töne aus der Notenzeile und der Tabulatur. Lass dir Zeit, es zählt nur der richtige Ton.</p>`
+    : `<p>Spiel die markierten Töne nacheinander. Der <span class="chip target">blaue</span> Punkt ist der aktuelle Ton,
+    der <span class="chip next">umrandete</span> der nächste. Lass dir Zeit, es zählt nur der richtige Ton.</p>`);
   $act.innerHTML = `<button class="btn ghost demo">▶ Vorspielen</button><button class="btn ghost restart">↺ Neu starten</button>`;
 
   function draw() {
     fb.clear();
-    if (idx < items.length) {
+    if (idx < items.length && !blind) {
       fb.mark([[items[idx].s, items[idx].f]], 'target');
       if (idx + 1 < items.length && (items[idx + 1].s !== items[idx].s || items[idx + 1].f !== items[idx].f)) fb.mark([[items[idx + 1].s, items[idx + 1].f]], 'next');
     }
-    renderNotation($nt, items, { current: idx, states, showStaff: store.s.showStaff, showTab: store.s.showTab, showNames: store.s.labels !== 'none' });
+    renderNotation($nt, items, { current: idx, states, showStaff: store.s.showStaff || blind, showTab: store.s.showTab || blind, showNames });
   }
   function restart() { idx = 0; states = []; mistakes = 0; feedback(''); draw(); }
 
@@ -327,9 +523,10 @@ function playStep({ lesson, st, fb, $body, $act, $nt, feedback, stepDone }) {
         idx++;
         if (idx >= items.length) {
           draw();
+          const stars = mistakes === 0 ? 3 : mistakes <= 3 ? 2 : 1;
           const msg = mistakes === 0 ? 'Perfekt, alles richtig!' : mistakes <= 3 ? `Geschafft! (${mistakes} kleine Fehler)` : `Geschafft! ${mistakes} Fehler: Spiel es ruhig noch einmal.`;
-          feedback(msg + ' Du kannst es wiederholen oder mit <b>Weiter</b> fortfahren.', 'good');
-          stepDone();
+          feedback(`<span class="stars">${starStr(stars)}</span> ${msg}` + (stars < 3 ? ' Ohne Fehler gibt es drei Sterne.' : '') + ' Du kannst es wiederholen oder mit <b>Weiter</b> fortfahren.', 'good');
+          stepDone({ stars, score: Math.round(items.length / (items.length + mistakes) * 100) });
         } else {
           feedback(`Richtig: ${noteName(target)} ✓`, 'good');
           draw();
@@ -359,7 +556,7 @@ function playStep({ lesson, st, fb, $body, $act, $nt, feedback, stepDone }) {
     demo = setInterval(() => {
       if (i >= items.length) { clearInterval(demo); demo = null; idx = saved; draw(); return; }
       fb.clear(); fb.mark([[items[i].s, items[i].f]], 'target');
-      renderNotation($nt, items, { current: i, showStaff: store.s.showStaff, showTab: store.s.showTab, showNames: store.s.labels !== 'none' });
+      renderNotation($nt, items, { current: i, showStaff: store.s.showStaff || blind, showTab: store.s.showTab || blind, showNames });
       i++;
     }, beat * 1000);
   });
@@ -369,16 +566,22 @@ function playStep({ lesson, st, fb, $body, $act, $nt, feedback, stepDone }) {
 }
 
 // --- Schritt: Rhythmus mit Metronom
-function rhythmStep({ st, fb, $body, $act, $nt, feedback, stepDone }) {
+function rhythmStep({ st, fb, $body, $act, $nt, feedback, stepDone, variant = {}, best, labelMode }) {
   const items = st.pattern.map(p => ({ ...p, midi: midiAt(p.s, p.f) }));
   const beatsPerBar = 4;
-  let bpm = st.bpm;
+  const goal = st.bpm + (variant.faster ? 10 : 0);
+  const showNames = labelMode !== 'none';
+  // Tempo-Treppe: langsamer anfangen (beim letzten geschafften Tempo) und bei ≥ 90 % um 5 BPM steigern.
+  const ladderStart = () => Math.max(40, best && best.bpm ? Math.min(best.bpm, goal) : goal - 15);
+  let bpm = store.s.tempoLadder ? ladderStart() : goal;
   let run = null;
   $body.innerHTML = needAudioHint() + `
     <p>Erst kommt ein Takt zum Einzählen (4 Klicks), dann spielst du die Töne im Takt. Das Muster läuft ${st.passes}-mal.
     Unter den Noten siehst du für jeden Ton: <span class="chip good">pünktlich</span> <span class="chip ok">knapp</span> <span class="chip bad">daneben</span>.</p>
     <div class="rhythm-panel">
-      <div class="tempo"><button class="btn small ghost slower">−5</button><span class="bpm">${bpm} BPM</span><button class="btn small ghost faster">+5</button></div>
+      <div class="tempo"><button class="btn small ghost slower">−5</button><span class="bpm">${bpm} BPM</span><button class="btn small ghost faster">+5</button>
+        <span class="tempo-goal muted small">Ziel: ${goal} BPM</span></div>
+      <label class="check small ladder"><input type="checkbox" class="ladder-cb" ${store.s.tempoLadder ? 'checked' : ''}> Tempo-Treppe (bei 90 % geht's 5 BPM schneller)</label>
       <div class="beat-lights">${Array.from({ length: beatsPerBar }, (_, i) => `<span class="bl" data-i="${i}">${i + 1}</span>`).join('')}</div>
       <div class="pass-info muted"></div>
     </div>
@@ -387,7 +590,7 @@ function rhythmStep({ st, fb, $body, $act, $nt, feedback, stepDone }) {
   const $bpm = $('.bpm', $body), $lights = [...$body.querySelectorAll('.bl')], $pass = $('.pass-info', $body), $timing = $('.timing-row', $body);
 
   const draw = (cur = -1, states = []) => {
-    renderNotation($nt, items, { current: cur, states, showStaff: store.s.showStaff, showTab: store.s.showTab, showNames: store.s.labels !== 'none' });
+    renderNotation($nt, items, { current: cur, states, showStaff: store.s.showStaff, showTab: store.s.showTab, showNames });
   };
   draw();
   fb.mark(items.map(it => [it.s, it.f]), 'target');
@@ -395,6 +598,10 @@ function rhythmStep({ st, fb, $body, $act, $nt, feedback, stepDone }) {
   function setTempo(d) { if (run) return; bpm = Math.max(40, Math.min(160, bpm + d)); $bpm.textContent = bpm + ' BPM'; }
   $('.slower', $body).addEventListener('click', () => setTempo(-5));
   $('.faster', $body).addEventListener('click', () => setTempo(5));
+  $('.ladder-cb', $body).addEventListener('change', e => {
+    store.set('tempoLadder', e.target.checked);
+    if (!run) { bpm = e.target.checked ? ladderStart() : goal; $bpm.textContent = bpm + ' BPM'; }
+  });
 
   function stopRun() {
     if (!run) return;
@@ -522,7 +729,19 @@ function rhythmStep({ st, fb, $body, $act, $nt, feedback, stepDone }) {
           msg += ` Du liegst im Schnitt ${Math.round(Math.abs(avg) * 1000)} ms ${avg > 0 ? 'hinter' : 'vor'} dem Klick.`;
           if (avg > 0.08) msg += ' Falls sich das für dich pünktlich angefühlt hat: Miss die Latenz in den <a href="#einstellungen">Einstellungen</a>.';
         }
-        if (score >= 75) { feedback(msg + ' Stark, Schritt geschafft!', 'good'); stepDone(); }
+        const played = bpm;
+        if (score >= 75) {
+          const stars = 1 + (score >= 90 ? 1 : 0) + (played >= goal ? 1 : 0);
+          let extra = '';
+          if (stars < 3) extra = played < goal ? ` Drei Sterne gibt's mit 90 % im Zieltempo (${goal} BPM).` : ' Mit 90 % gibt es drei Sterne.';
+          if (store.s.tempoLadder && score >= 90 && played < goal) {
+            bpm = Math.min(goal, played + 5);
+            $bpm.textContent = bpm + ' BPM';
+            extra = ` Tempo-Treppe: Weiter mit <b>${bpm} BPM</b>, drück einfach nochmal Start.`;
+          } else if (score >= 90 && played >= goal) extra = ' Zieltempo geschafft!';
+          feedback(`<span class="stars">${starStr(stars)}</span> ` + msg + ' Schritt geschafft!' + extra, 'good');
+          stepDone({ stars, score, bpm: played });
+        }
         else feedback(msg + ' Ziel sind 75 %. Tipp: Tempo mit −5 verlangsamen und nochmal.', 'warn');
       } else {
         feedback('So klingt es. Jetzt du: Start drücken.', '');
@@ -545,7 +764,11 @@ function rhythmStep({ st, fb, $body, $act, $nt, feedback, stepDone }) {
 }
 
 // --- Schritt: Griffbrett-Quiz
-function quizStep({ st, fb, $body, $act, $nt, feedback, stepDone }, standalone = false) {
+function quizStep({ st: st0, fb, $body, $act, $nt, feedback, stepDone, variant = {} }, standalone = false) {
+  const st = { ...st0 };
+  if (variant.wider) st.frets = [st.frets[0], Math.max(st.frets[1], 7)];
+  if (variant.sharps) st.naturalOnly = false;
+  let wrongTotal = 0;
   const candidates = [];
   st.strings.forEach(s => { for (let f = st.frets[0]; f <= st.frets[1]; f++) candidates.push(midiAt(s, f)); });
   let pool = [...new Set(candidates)];
@@ -588,14 +811,16 @@ function quizStep({ st, fb, $body, $act, $nt, feedback, stepDone }, standalone =
         const t = target; target = null;
         if (!standalone && correct >= count) {
           $score.textContent = `${correct} von ${count}`;
-          feedback(`Quiz geschafft: ${count} Töne gefunden!`, 'good');
-          stepDone();
+          const acc = count / (count + wrongTotal);
+          const stars = acc >= 0.9 ? 3 : acc >= 0.7 ? 2 : 1;
+          feedback(`<span class="stars">${starStr(stars)}</span> Quiz geschafft: ${count} Töne gefunden, ${wrongTotal} Fehlversuche.`, 'good');
+          stepDone({ stars, score: Math.round(acc * 100) });
           return;
         }
         setTimeout(() => { fb.setLabelMode('none'); next(); }, 900);
         void t;
       } else {
-        wrongInRow++;
+        wrongInRow++; wrongTotal++;
         feedback(`Das war ${noteName(midi)}. Gesucht ist ${noteName(target)}.${wrongInRow >= 2 ? ' Ich zeige dir, wo er liegt.' : ''}`, 'bad');
         if (wrongInRow >= 2) reveal();
       }
@@ -715,6 +940,11 @@ async function viewSettings() {
       <label class="check"><input type="checkbox" class="staff" ${s.showStaff ? 'checked' : ''}> Notenzeile (Bassschlüssel) anzeigen</label>
       <label class="check"><input type="checkbox" class="tab" ${s.showTab ? 'checked' : ''}> Tabulatur anzeigen</label>
 
+      <h2>Wochenziel</h2>
+      <div class="field"><label>Ziel</label>an <select class="wgd">${[3, 4, 5, 6, 7].map(n => `<option ${n === s.weekGoalDays ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        Tagen pro Woche mindestens <select class="dgm">${[10, 15, 20, 30, 45].map(n => `<option ${n === s.dailyGoalMin ? 'selected' : ''}>${n}</option>`).join('')}</select> Minuten</div>
+      <p class="muted small">Gezählt wird nur Zeit, in der du wirklich spielst. 5 von 7 Tagen lässt Raum für Pausentage, ohne dass etwas „reißt“.</p>
+
       <h2>Hilfen</h2>
       <label class="check"><input type="checkbox" class="oct" ${s.octaveTolerant ? 'checked' : ''}> Oktave egal (wenn die Erkennung bei tiefen Tönen Oktaven verwechselt)</label>
       <label class="check"><input type="checkbox" class="test" ${s.testMode ? 'checked' : ''}> Testmodus: Klick aufs Griffbrett zählt als gespielter Ton (ohne Bass ausprobieren)</label>
@@ -756,6 +986,8 @@ async function viewSettings() {
   $('.labels', view).addEventListener('change', e => store.set('labels', e.target.value));
   $('.staff', view).addEventListener('change', e => store.set('showStaff', e.target.checked));
   $('.tab', view).addEventListener('change', e => store.set('showTab', e.target.checked));
+  $('.wgd', view).addEventListener('change', e => store.set('weekGoalDays', +e.target.value));
+  $('.dgm', view).addEventListener('change', e => store.set('dailyGoalMin', +e.target.value));
   $('.oct', view).addEventListener('change', e => store.set('octaveTolerant', e.target.checked));
   $('.test', view).addEventListener('change', e => { store.set('testMode', e.target.checked); updateAudioUi(); });
   $('.reset', view).addEventListener('click', () => {
