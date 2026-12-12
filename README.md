@@ -3,11 +3,11 @@
 **Kostenlos E-Bass lernen, mit einer App als geduldigem Lehrer.**
 Bass-Lehrer ist eine Web-App für Mac und iPad. Sie hört über den Audio-Eingang zu, zeigt auf dem Griffbrett, was du spielen sollst, und sagt dir sofort, ob Ton und Timing stimmen. Gedacht für komplette Anfänger, die keine Noten können und kein Geld für Lern-Plattformen oder Unterricht ausgeben möchten.
 
-**App öffnen:** https://tech-avarenone.github.io/bass-lehrer/
+**App öffnen:** https://mweissenfeldt.github.io/bass-lehrer/
 
-[![Erklärvideo ansehen (ca. 1:40 Min.)](docs/erklaervideo-vorschau.png)](https://tech-avarenone.github.io/bass-lehrer/docs/bass-lehrer-erklaervideo.mp4)
+[![Erklärvideo ansehen (ca. 1:40 Min.)](docs/erklaervideo-vorschau.png)](https://mweissenfeldt.github.io/bass-lehrer/docs/bass-lehrer-erklaervideo.mp4)
 
-▶ [Erklärvideo ansehen (ca. 1:40 Min., ohne Ton)](https://tech-avarenone.github.io/bass-lehrer/docs/bass-lehrer-erklaervideo.mp4) · [MP4 herunterladen](docs/bass-lehrer-erklaervideo.mp4?raw=true)
+▶ [Erklärvideo ansehen (ca. 1:40 Min., ohne Ton)](https://mweissenfeldt.github.io/bass-lehrer/docs/bass-lehrer-erklaervideo.mp4) · [MP4 herunterladen](docs/bass-lehrer-erklaervideo.mp4?raw=true)
 
 ## Warum es die App gibt
 
