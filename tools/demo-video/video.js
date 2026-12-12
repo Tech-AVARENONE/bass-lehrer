@@ -1,6 +1,6 @@
 // Nimmt das Erklärvideo (docs/bass-lehrer-erklaervideo.mp4) bzw. mit SHOTS=1 die Screenshots auf.
 // Vorher die App lokal starten: python3 -m http.server 8123 (im Repo-Ordner).
-// Danach: ffmpeg -i video/<datei>.webm -c:v libx264 -crf 22 -pix_fmt yuv420p -movflags +faststart docs/bass-lehrer-erklaervideo.mp4
+// Danach: ffmpeg -i video/<datei>.webm -c:v libx264 -vf fps=15 -preset veryslow -tune stillimage -crf 32 -pix_fmt yuv420p -an -movflags +faststart docs/bass-lehrer-erklaervideo.mp4
 const { chromium } = require('playwright');
 const path = require('path');
 const HERE = __dirname;
