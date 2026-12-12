@@ -8,6 +8,7 @@ const unitDone = (s, u) => LESSONS.filter(l => l.unit === u).every(l => s.isDone
 export const BADGES = [
   { id: 'first-lesson', icon: '🎸', title: 'Erste Lektion', desc: 'Deine erste Lektion geschafft.', test: s => doneCount(s) >= 1 },
   { id: 'first-3star', icon: '⭐', title: 'Drei Sterne', desc: 'Eine Übung mit drei Sternen gespielt.', test: s => Object.values(s.data.best).some(b => b.stars >= 3) },
+  { id: 'ear-3star', icon: '👂', title: 'Gutes Gehör', desc: 'Eine Hör-Runde mit drei Sternen geschafft.', test: s => Object.entries(s.data.best).some(([k, b]) => k.startsWith('ear:') && b.stars >= 3) },
   { id: 'first-review', icon: '🔁', title: 'Gefestigt', desc: 'Die erste Wiederholung bestanden.', test: s => s.reviewsDone() >= 1 },
   { id: 'week-goal', icon: '📅', title: 'Wochenziel', desc: 'Dein Wochenziel erreicht.', test: s => s.week().done },
   { id: 'streak-7', icon: '🔥', title: '7 Tage', desc: 'Sieben Tage hintereinander geübt.', test: s => s.streak() >= 7 },
@@ -18,6 +19,7 @@ export const BADGES = [
   { id: 'mastered', icon: '🏅', title: 'Gemeistert', desc: 'Eine Lektion dreimal erfolgreich wiederholt.', test: s => Object.values(s.data.review).some(r => r.level >= 3) },
   { id: 'hours-20', icon: '⌛', title: '20 Stunden', desc: 'Insgesamt zwanzig Stunden geübt.', test: s => s.totalMinutes() >= 1200 },
   { id: 'streak-30', icon: '🏆', title: '30 Tage', desc: 'Dreißig Tage hintereinander geübt.', test: s => s.streak() >= 30 },
+  { id: 'ear-pro', icon: '🎧', title: 'Feines Ohr', desc: 'In allen vier Hör-Übungen Stufe 3 erreicht.', test: s => ['ton', 'motiv', 'intervall', 'grundton'].every(m => s.earLevel(m) >= 2) },
   { id: 'all-lessons', icon: '🎓', title: 'Alle Lektionen', desc: 'Den ganzen Lernpfad geschafft.', test: s => doneCount(s) >= LESSONS.length },
 ];
 
