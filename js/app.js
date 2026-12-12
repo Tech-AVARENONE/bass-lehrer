@@ -12,6 +12,7 @@ import { EAR_MODES, ROUND, earHint, shapeText, lowPos } from './ear.js';
 import { renderScore } from './score.js';
 import { BUILTIN, importedSongs, saveImported, deleteImported, songById, readScoreFile, convertTrack, shiftImported } from './songs.js';
 import { READ_LEVELS, makePhrase } from './reading.js';
+import { DONATE_URL } from './config.js';
 
 store.load();
 setNaming(store.s.naming);
@@ -235,7 +236,15 @@ function viewToday() {
           <span class="bi">${got ? b.icon : '🔒'}</span><b>${esc(b.title)}</b><span class="muted small">${esc(b.desc)}</span></div>`;
       }).join('')}</div>
     </section>
+    ${donateLine()}
   `;
+}
+
+// Dezenter Spenden-Hinweis. Erscheint nur, wenn in js/config.js ein Link eingetragen ist.
+function donateLine() {
+  if (!DONATE_URL) return '';
+  return `<p class="donate-line muted small">Der Bass-Lehrer ist kostenlos und ohne Werbung. Wenn er dir hilft, freue ich mich über
+    <a href="${esc(DONATE_URL)}" target="_blank" rel="noopener">eine kleine Spende ♥</a></p>`;
 }
 
 // ---------------------------------------------------------------- Lektionsliste
