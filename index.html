@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bass-Lehrer</title>
+  <meta name="description" content="Kostenlos E-Bass lernen: Stimmgerät, Griffbrett, Noten und Lektionen mit Live-Feedback.">
+  <meta name="theme-color" content="#14161c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Bass-Lehrer">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="top">
+    <a href="#heute" class="logo"><img src="icons/icon.svg" alt="" width="28" height="28"> Bass-Lehrer</a>
+    <nav>
+      <a href="#heute">Heute</a>
+      <a href="#lektionen">Lektionen</a>
+      <a href="#stimmen">Stimmen</a>
+      <a href="#griffbrett">Griffbrett</a>
+      <a href="#einstellungen" aria-label="Einstellungen">⚙︎</a>
+    </nav>
+    <div class="audio">
+      <span id="live-note" class="live-note" aria-live="off"></span>
+      <div class="level" title="Eingangspegel"><div id="level-bar"></div></div>
+      <button id="audio-btn" class="btn small">Audio starten</button>
+    </div>
+  </header>
+  <main id="view"></main>
+  <div id="toast" role="status"></div>
+  <div class="test-badge">Testmodus</div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

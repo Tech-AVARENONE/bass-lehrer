@@ -1,1 +1,60 @@
-# bass-lehrer
+# Bass-Lehrer
+
+Eine kostenlose Web-App, mit der du E-Bass von Grund auf lernst. Sie hört dir über den Audio-Eingang zu, zeigt dir auf dem Griffbrett, was du spielen sollst, und sagt dir sofort, ob Ton und Timing stimmen.
+
+**App öffnen:** https://tech-avarenone.github.io/bass-lehrer/
+
+## Was die App kann
+
+- **Stimmgerät** für 4-Saiter (E-A-D-G) mit Referenztönen
+- **Griffbrett** bis zum 12. Bund: antippen zum Anhören, gespielte Töne werden angezeigt
+- **Noten parallel lernen:** Unter dem Griffbrett stehen dieselben Töne als Notenzeile (Bassschlüssel) und als Tab. Notennamen lassen sich schrittweise ausblenden.
+- **Griffbrett-Quiz:** Ton wird angezeigt, du suchst und spielst ihn
+- **13 Lektionen** mit Live-Feedback: Grundlagen (Stimmen, Haltung, Saiten, Rhythmus, Notennamen, Tonleiter, Grundton-Quinte, Achtel), dann Funk, Soul, Jazz (Walking Bass) und Acid Jazz. Alle Grooves sind eigene Übungsgrooves.
+- **Rhythmus-Bewertung** zum Metronom (pünktlich / knapp / daneben, in Millisekunden) mit Latenz-Kalibrierung
+- **Tagesplan** für 30 bis 45 Minuten, Übungszeit und Tage in Folge
+- Fortschritt bleibt lokal im Browser gespeichert, kein Konto, keine Kosten
+
+## So schließt du den Bass an
+
+Verstärker (Kopfhörer- oder Line-Ausgang) → Klinke-auf-USB-C-Adapter → Mac oder iPad. In der App oben rechts auf **Audio starten** tippen und den Mikrofonzugriff erlauben.
+
+## Mac oder iPad?
+
+Beides funktioniert. Der Mac ist etwas komfortabler:
+
+| | Mac (Safari oder Chrome) | iPad (Safari) |
+|---|---|---|
+| Eingang wählen | in den Einstellungen der App | iPadOS nimmt automatisch den eingesteckten Adapter |
+| Latenz | gering | etwas höher, einmal „Latenz messen“ |
+| Referenztöne | gut hörbar | eingebaute Lautsprecher haben kaum Bass, Kopfhörer helfen |
+
+Hinweise fürs iPad:
+- Adapter **vor** „Audio starten“ einstecken.
+- Bluetooth-Kopfhörer verzögern das Metronom deutlich. Für Rhythmusübungen Lautsprecher oder Kabel nutzen.
+- „Teilen → Zum Home-Bildschirm“ macht daraus eine App im Vollbild.
+- Mac und iPad speichern den Fortschritt jeweils getrennt.
+
+## Ohne Bass ausprobieren
+
+In den Einstellungen den **Testmodus** einschalten: Dann zählt ein Klick aufs Griffbrett als gespielter Ton.
+
+## Technik
+
+Reines HTML/CSS/JavaScript ohne Build-Schritt und ohne Abhängigkeiten. Tonhöhenerkennung mit dem YIN-Algorithmus (Web Audio API), Metronom mit vorausgeplanten Klicks. Gehostet über GitHub Pages, weil der Browser den Audio-Eingang nur über HTTPS freigibt.
+
+Lokal starten: `npx http-server .` und `http://localhost:8080` öffnen.
+
+```
+index.html          Grundgerüst
+css/style.css       Aussehen
+js/app.js           Ansichten, Lektionsablauf, Feedback
+js/lessons.js       Lernpfad (neue Lektionen hier eintragen)
+js/pitch.js         Tonhöhenerkennung
+js/listener.js      Anschlag- und Tonerkennung aus dem Eingang
+js/audio.js         Eingang, Referenzton-Synth, Metronom
+js/fretboard.js     Griffbrett (SVG)
+js/notation.js      Notenzeile und Tabulatur (SVG)
+js/tuner.js         Stimmgerät
+js/progress.js      Fortschritt und Einstellungen (localStorage)
+```

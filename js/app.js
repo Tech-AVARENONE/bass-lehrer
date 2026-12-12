@@ -1,0 +1,803 @@
+// Bass-Lehrer: Hauptlogik (Ansichten, Lektionsablauf, Feedback).
+import { STRINGS, MAX_FRET, midiAt, noteName, setNaming, positionsFor, pitchClass } from './notes.js';
+import { AudioEngine } from './audio.js';
+import { Listener } from './listener.js';
+import { Fretboard } from './fretboard.js';
+import { renderNotation } from './notation.js';
+import { TunerView } from './tuner.js';
+import { LESSONS, UNITS, lessonById } from './lessons.js';
+import { store } from './progress.js';
+
+store.load();
+setNaming(store.s.naming);
+
+const engine = new AudioEngine();
+const listener = new Listener(engine, () => store.s);
+const $ = (sel, root = document) => root.querySelector(sel);
+const view = $('#view');
+
+let cleanup = [];            // Aufräumfunktionen der aktuellen Ansicht
+function onLeave(fn) { cleanup.push(fn); }
+function leaveView() { cleanup.forEach(f => { try { f(); } catch (e) { console.error(e); } }); cleanup = []; }
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+// ---------------------------------------------------------------- Audio-Kopfleiste
+const $audioBtn = $('#audio-btn');
+const $level = $('#level-bar');
+const $live = $('#live-note');
+
+async function startAudio() {
+  try {
+    await engine.startInput(store.s.deviceId || undefined);
+  } catch (e) {
+    if (store.s.deviceId) {
+      // Gespeichertes Gerät nicht mehr da: Standard-Eingang versuchen.
+      store.set('deviceId', '');
+      try { await engine.startInput(); } catch (e2) { return audioError(e2); }
+    } else return audioError(e);
+  }
+  listener.start();
+  updateAudioUi();
+  toast(`Eingang aktiv: ${engine.deviceLabel}`);
+}
+
+function audioError(e) {
+  console.error(e);
+  let msg = e.message || String(e);
+  if (e.name === 'NotAllowedError') msg = 'Zugriff auf den Audio-Eingang wurde abgelehnt. Erlaube das Mikrofon in den Browser-Einstellungen für diese Seite.';
+  if (e.name === 'NotFoundError') msg = 'Kein Audio-Eingang gefunden. Ist der Adapter eingesteckt?';
+  toast(msg, 6000);
+  updateAudioUi();
+}
+
+function updateAudioUi() {
+  $audioBtn.textContent = engine.inputActive ? 'Audio läuft' : 'Audio starten';
+  $audioBtn.classList.toggle('on', engine.inputActive);
+  document.body.classList.toggle('test-mode', store.s.testMode);
+}
+
+$audioBtn.addEventListener('click', async () => {
+  if (engine.inputActive) { engine.stopInput(); updateAudioUi(); return; }
+  await startAudio();
+});
+
+listener.add({
+  onFrame(fr) {
+    const lv = Math.min(1, Math.sqrt(fr.level) * 3);
+    $level.style.width = (lv * 100).toFixed(0) + '%';
+    $level.classList.toggle('clip', fr.level > 0.7);
+    $live.textContent = fr.freq ? noteName(fr.midi) : '';
+  },
+});
+
+// Übungszeit zählen: wenn die Seite sichtbar ist und in den letzten 20 s gespielt wurde.
+setInterval(() => {
+  if (document.visibilityState !== 'visible') return;
+  if (performance.now() - listener.lastSignal < 20000) {
+    store.addPractice(1);
+    if (Math.random() < 0.07) store.save();
+  }
+}, 1000);
+window.addEventListener('pagehide', () => store.save());
+
+// ---------------------------------------------------------------- Hilfen
+let toastTimer = null;
+function toast(msg, ms = 3000) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+async function playRef(midi, dur = 1.2) {
+  await engine.ensureContext();
+  listener.ignoreUntil = engine.ctx.currentTime + 0.3;
+  engine.playNote(midi, dur);
+}
+
+/** Klick aufs Griffbrett: Ton vorspielen, im Testmodus zusätzlich als gespielt werten. */
+async function fretClick(fb, s, f) {
+  const m = midiAt(s, f);
+  fb.flash(s, f);
+  await engine.ensureContext();
+  if (store.s.testMode) {
+    engine.playNote(m, 0.8);
+    listener.simulate(m);
+  } else {
+    playRef(m, 1.0);
+  }
+}
+
+function hintFor(played, target) {
+  if (pitchClass(played) === pitchClass(target)) {
+    return `Richtiger Ton (${noteName(target)}), aber eine Oktave ${played > target ? 'zu hoch' : 'zu tief'}. Prüfe Saite und Bund.`;
+  }
+  const d = target - played;
+  const n = Math.abs(d);
+  const dir = d > 0 ? 'höher' : 'tiefer';
+  if (n <= 5) return `Du hast ${noteName(played)} gespielt, gesucht ist ${noteName(target)}: ${n} ${n === 1 ? 'Bund' : 'Bünde'} ${dir}.`;
+  return `Du hast ${noteName(played)} gespielt, gesucht ist ${noteName(target)}. Schau aufs Griffbrett, der Ton liegt deutlich ${dir}.`;
+}
+
+function notesMatch(played, target) {
+  if (played === target) return true;
+  return store.s.octaveTolerant && pitchClass(played) === pitchClass(target);
+}
+
+// ---------------------------------------------------------------- Router
+const routes = { heute: viewToday, lektionen: viewLessons, lektion: viewLesson, stimmen: viewTuner, griffbrett: viewFretboard, einstellungen: viewSettings };
+
+function route() {
+  leaveView();
+  const [name, arg] = (location.hash.slice(1) || 'heute').split('/');
+  (routes[name] || viewToday)(arg);
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + (name === 'lektion' ? 'lektionen' : name)));
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', route);
+
+// ---------------------------------------------------------------- Heute
+function nextLesson() { return LESSONS.find(l => !store.isDone(l.id)) || LESSONS[LESSONS.length - 1]; }
+function lastDoneLesson() {
+  const done = LESSONS.filter(l => store.isDone(l.id));
+  return done[done.length - 1];
+}
+
+function viewToday() {
+  const nl = nextLesson();
+  const rep = lastDoneLesson();
+  const days = store.lastDays(7);
+  const maxMin = Math.max(30, ...days.map(d => d.min));
+  const doneCount = LESSONS.filter(l => store.isDone(l.id)).length;
+  const firstTime = doneCount === 0;
+  view.innerHTML = `
+    <section class="card hero">
+      <h1>${firstTime ? 'Willkommen! Lass uns Bass spielen.' : 'Schön, dass du wieder da bist.'}</h1>
+      <p>${firstTime
+        ? 'Ich führe dich Schritt für Schritt: erst Stimmen und Grundlagen, dann Grooves aus Funk, Soul, Jazz und Acid Jazz. Plane 30 bis 45 Minuten am Tag ein.'
+        : `Du hast ${doneCount} von ${LESSONS.length} Lektionen geschafft. Weiter geht's mit <b>${esc(nl.title)}</b>.`}</p>
+      <div class="stats">
+        <div><b>${store.minutesToday()}</b><span>Min. heute</span></div>
+        <div><b>${store.streak()}</b><span>Tage in Folge</span></div>
+        <div><b>${doneCount}/${LESSONS.length}</b><span>Lektionen</span></div>
+      </div>
+      <div class="week">${days.map(d => `<div class="day"><div class="bar" style="height:${Math.round(d.min / maxMin * 100)}%"></div><span>${d.day}</span></div>`).join('')}</div>
+    </section>
+    <section class="card">
+      <h2>Dein Plan für heute (ca. 40 Min.)</h2>
+      <ol class="plan">
+        <li><a href="#stimmen"><span class="pt">5 Min.</span> <b>Stimmen und Aufwärmen</b><br><span class="muted">Stimm deinen Bass und spiel ein paar leere Saiten im Wechselschlag.</span></a></li>
+        ${rep ? `<li><a href="#lektion/${rep.id}"><span class="pt">10 Min.</span> <b>Wiederholen: ${esc(rep.title)}</b><br><span class="muted">Was du gestern gelernt hast, festigst du heute.</span></a></li>` : ''}
+        <li><a href="#lektion/${nl.id}"><span class="pt">15 Min.</span> <b>Neu: ${esc(nl.title)}</b><br><span class="muted">${esc(nl.goal)}</span></a></li>
+        <li><a href="#griffbrett/quiz"><span class="pt">5 Min.</span> <b>Griffbrett-Quiz</b><br><span class="muted">Noten finden: so lernst du die Notennamen nebenbei.</span></a></li>
+        <li><a href="#griffbrett"><span class="pt">5 Min.</span> <b>Frei spielen</b><br><span class="muted">Probier Töne aus. Die App zeigt dir, was du spielst.</span></a></li>
+      </ol>
+    </section>
+    ${!engine.inputActive ? `<section class="card note-card"><p><b>Tipp:</b> Tippe oben rechts auf <b>Audio starten</b>, damit ich dich hören kann.
+      ${isIOS ? 'Auf dem iPad: Stecke den Adapter vor dem Start ein, iPadOS nimmt dann automatisch ihn als Eingang.' : ''}</p></section>` : ''}
+  `;
+}
+
+// ---------------------------------------------------------------- Lektionsliste
+function viewLessons() {
+  view.innerHTML = UNITS.map(u => {
+    const ls = LESSONS.filter(l => l.unit === u);
+    return `<section class="card"><h2>${u}</h2><ul class="lesson-list">
+      ${ls.map(l => {
+        const n = LESSONS.indexOf(l) + 1;
+        const done = store.isDone(l.id);
+        return `<li class="${done ? 'done' : ''}"><a href="#lektion/${l.id}">
+          <span class="ln">${done ? '✓' : n}</span>
+          <span class="lt"><b>${esc(l.title)}</b><br><span class="muted">${esc(l.goal)}</span></span>
+          <span class="lm">${l.minutes} Min.</span></a></li>`;
+      }).join('')}
+    </ul></section>`;
+  }).join('');
+}
+
+// ---------------------------------------------------------------- Lektion
+function viewLesson(id) {
+  const lesson = lessonById(id) || LESSONS[0];
+  store.data.last = lesson.id; store.save();
+  let stepIdx = 0;
+  const firstOpen = lesson.steps.findIndex((st, i) => st.type !== 'info' && !store.isStepDone(lesson.id, i));
+  if (firstOpen > 0 && store.isStepDone(lesson.id, 0)) stepIdx = firstOpen;
+
+  view.innerHTML = `
+    <div class="lesson">
+      <div class="lesson-head">
+        <a href="#lektionen" class="back">‹ Lektionen</a>
+        <div><span class="unit">${lesson.unit}</span><h1>${esc(lesson.title)}</h1></div>
+        <div class="steps-dots"></div>
+      </div>
+      <section class="card step-card">
+        <h2 class="step-title"></h2>
+        <div class="step-body"></div>
+        <div class="feedback" aria-live="polite"></div>
+        <div class="step-actions"></div>
+      </section>
+      <section class="card board-card">
+        <div class="fb-wrap"></div>
+        <div class="nt-wrap"></div>
+      </section>
+      <div class="lesson-nav">
+        <button class="btn ghost go-prev">‹ Zurück</button>
+        <button class="btn go-next">Weiter ›</button>
+      </div>
+    </div>`;
+
+  const fb = new Fretboard($('.fb-wrap', view), { labelMode: store.s.labels, onClick: (s, f) => fretClick(fb, s, f) });
+  const $title = $('.step-title', view), $body = $('.step-body', view), $fbk = $('.feedback', view), $act = $('.step-actions', view);
+  const $dots = $('.steps-dots', view), $nt = $('.nt-wrap', view), $board = $('.board-card', view);
+  let runner = null;
+
+  function feedback(text, kind = '') { $fbk.className = 'feedback ' + kind; $fbk.innerHTML = text; }
+  function dots() {
+    $dots.innerHTML = lesson.steps.map((st, i) => `<span class="dot ${i === stepIdx ? 'cur' : ''} ${store.isStepDone(lesson.id, i) ? 'ok' : ''}" title="Schritt ${i + 1}"></span>`).join('');
+  }
+  function stepDone() {
+    store.markStep(lesson.id, stepIdx);
+    dots();
+    const all = lesson.steps.every((st, i) => st.type === 'info' || store.isStepDone(lesson.id, i));
+    if (all && !store.isDone(lesson.id)) {
+      store.markLesson(lesson.id);
+      toast('Lektion geschafft! 🎉');
+    }
+    $('.go-next', view).classList.add('pulse');
+  }
+
+  function show(i) {
+    if (runner) runner.stop();
+    runner = null;
+    stepIdx = Math.max(0, Math.min(lesson.steps.length - 1, i));
+    const st = lesson.steps[stepIdx];
+    $title.textContent = `Schritt ${stepIdx + 1} von ${lesson.steps.length}: ${st.title}`;
+    $body.innerHTML = ''; $act.innerHTML = ''; feedback('');
+    fb.clear(); fb.setLabelMode(store.s.labels); $nt.innerHTML = '';
+    $board.hidden = st.type === 'info' || st.type === 'tune';
+    $('.go-next', view).classList.remove('pulse');
+    $('.go-prev', view).disabled = stepIdx === 0;
+    $('.go-next', view).textContent = stepIdx === lesson.steps.length - 1 ? 'Fertig ✓' : 'Weiter ›';
+    const ctx = { lesson, st, fb, $body, $act, $nt, feedback, stepDone };
+    if (st.type === 'info') { $body.innerHTML = st.html; store.markStep(lesson.id, stepIdx); }
+    else if (st.type === 'tune') runner = tuneStep(ctx);
+    else if (st.type === 'play') runner = playStep(ctx);
+    else if (st.type === 'rhythm') runner = rhythmStep(ctx);
+    else if (st.type === 'quiz') runner = quizStep(ctx);
+    dots();
+  }
+
+  $('.go-prev', view).addEventListener('click', () => show(stepIdx - 1));
+  $('.go-next', view).addEventListener('click', () => {
+    if (stepIdx < lesson.steps.length - 1) show(stepIdx + 1);
+    else {
+      const idx = LESSONS.indexOf(lesson);
+      location.hash = store.isDone(lesson.id) && LESSONS[idx + 1] ? '#heute' : '#lektionen';
+    }
+  });
+  onLeave(() => runner && runner.stop());
+  show(stepIdx);
+}
+
+function needAudioHint() {
+  if (engine.inputActive || store.s.testMode) return '';
+  return `<p class="warn">Audio ist noch aus. Tippe oben auf <b>Audio starten</b>, damit ich dich hören kann.</p>`;
+}
+
+// --- Schritt: Stimmen
+function tuneStep({ $body, feedback, stepDone }) {
+  $body.innerHTML = needAudioHint() + '<div class="tuner-host"></div>';
+  const tv = new TunerView($('.tuner-host', $body), {
+    track: true,
+    onRef: i => playRef(STRINGS[i].midi, 2),
+    onAllTuned: () => { feedback('Alle vier Saiten sind gestimmt. Weiter geht\'s!', 'good'); stepDone(); },
+  });
+  const off = listener.add({ onFrame: fr => tv.update(fr) });
+  return { stop: off };
+}
+
+// --- Schritt: Töne nacheinander spielen
+function playStep({ lesson, st, fb, $body, $act, $nt, feedback, stepDone }) {
+  const items = st.notes.map(([s, f]) => ({ s, f, midi: midiAt(s, f) }));
+  let idx = 0, states = [], mistakes = 0, demo = null;
+  $body.innerHTML = needAudioHint() + `<p>Spiel die markierten Töne nacheinander. Der <span class="chip target">blaue</span> Punkt ist der aktuelle Ton,
+    der <span class="chip next">umrandete</span> der nächste. Lass dir Zeit, es zählt nur der richtige Ton.</p>`;
+  $act.innerHTML = `<button class="btn ghost demo">▶ Vorspielen</button><button class="btn ghost restart">↺ Neu starten</button>`;
+
+  function draw() {
+    fb.clear();
+    if (idx < items.length) {
+      fb.mark([[items[idx].s, items[idx].f]], 'target');
+      if (idx + 1 < items.length && (items[idx + 1].s !== items[idx].s || items[idx + 1].f !== items[idx].f)) fb.mark([[items[idx + 1].s, items[idx + 1].f]], 'next');
+    }
+    renderNotation($nt, items, { current: idx, states, showStaff: store.s.showStaff, showTab: store.s.showTab, showNames: store.s.labels !== 'none' });
+  }
+  function restart() { idx = 0; states = []; mistakes = 0; feedback(''); draw(); }
+
+  const off = listener.add({
+    onNote({ midi }) {
+      if (idx >= items.length || demo) return;
+      const target = items[idx].midi;
+      if (notesMatch(midi, target)) {
+        states[idx] = 'hit';
+        fb.flash(items[idx].s, items[idx].f);
+        idx++;
+        if (idx >= items.length) {
+          draw();
+          const msg = mistakes === 0 ? 'Perfekt, alles richtig!' : mistakes <= 3 ? `Geschafft! (${mistakes} kleine Fehler)` : `Geschafft! ${mistakes} Fehler: Spiel es ruhig noch einmal.`;
+          feedback(msg + ' Du kannst es wiederholen oder mit <b>Weiter</b> fortfahren.', 'good');
+          stepDone();
+        } else {
+          feedback(`Richtig: ${noteName(target)} ✓`, 'good');
+          draw();
+        }
+      } else {
+        mistakes++;
+        states[idx] = 'wrong';
+        feedback(hintFor(midi, target), 'bad');
+        const pos = positionsFor(midi);
+        fb.mark(pos, 'wrong');
+        setTimeout(() => { fb.clear('wrong'); }, 700);
+        draw();
+        states[idx] = undefined;
+      }
+    },
+  });
+
+  $('.demo', $act).addEventListener('click', async () => {
+    await engine.ensureContext();
+    if (demo) return;
+    const beat = 0.6;
+    const t0 = engine.ctx.currentTime + 0.1;
+    items.forEach((it, i) => engine.playNote(it.midi, beat * 0.95, t0 + i * beat));
+    listener.ignoreUntil = t0 + items.length * beat + 0.3;
+    let i = 0;
+    const saved = idx;
+    demo = setInterval(() => {
+      if (i >= items.length) { clearInterval(demo); demo = null; idx = saved; draw(); return; }
+      fb.clear(); fb.mark([[items[i].s, items[i].f]], 'target');
+      renderNotation($nt, items, { current: i, showStaff: store.s.showStaff, showTab: store.s.showTab, showNames: store.s.labels !== 'none' });
+      i++;
+    }, beat * 1000);
+  });
+  $('.restart', $act).addEventListener('click', restart);
+  draw();
+  return { stop() { off(); if (demo) clearInterval(demo); demo = null; } };
+}
+
+// --- Schritt: Rhythmus mit Metronom
+function rhythmStep({ st, fb, $body, $act, $nt, feedback, stepDone }) {
+  const items = st.pattern.map(p => ({ ...p, midi: midiAt(p.s, p.f) }));
+  const beatsPerBar = 4;
+  let bpm = st.bpm;
+  let run = null;
+  $body.innerHTML = needAudioHint() + `
+    <p>Erst kommt ein Takt zum Einzählen (4 Klicks), dann spielst du die Töne im Takt. Das Muster läuft ${st.passes}-mal.
+    Unter den Noten siehst du für jeden Ton: <span class="chip good">pünktlich</span> <span class="chip ok">knapp</span> <span class="chip bad">daneben</span>.</p>
+    <div class="rhythm-panel">
+      <div class="tempo"><button class="btn small ghost slower">−5</button><span class="bpm">${bpm} BPM</span><button class="btn small ghost faster">+5</button></div>
+      <div class="beat-lights">${Array.from({ length: beatsPerBar }, (_, i) => `<span class="bl" data-i="${i}">${i + 1}</span>`).join('')}</div>
+      <div class="pass-info muted"></div>
+    </div>
+    <div class="timing-row"></div>`;
+  $act.innerHTML = `<button class="btn start">▶ Start</button><button class="btn ghost demo">♪ Vorspielen</button>`;
+  const $bpm = $('.bpm', $body), $lights = [...$body.querySelectorAll('.bl')], $pass = $('.pass-info', $body), $timing = $('.timing-row', $body);
+
+  const draw = (cur = -1, states = []) => {
+    renderNotation($nt, items, { current: cur, states, showStaff: store.s.showStaff, showTab: store.s.showTab, showNames: store.s.labels !== 'none' });
+  };
+  draw();
+  fb.mark(items.map(it => [it.s, it.f]), 'target');
+
+  function setTempo(d) { if (run) return; bpm = Math.max(40, Math.min(160, bpm + d)); $bpm.textContent = bpm + ' BPM'; }
+  $('.slower', $body).addEventListener('click', () => setTempo(-5));
+  $('.faster', $body).addEventListener('click', () => setTempo(5));
+
+  function stopRun() {
+    if (!run) return;
+    engine.stopMetronome();
+    clearInterval(run.timer);
+    run.off();
+    run = null;
+    $('.start', $act).textContent = '▶ Start';
+    $lights.forEach(l => l.classList.remove('on'));
+  }
+
+  function start(demoMode) {
+    stopRun();
+    const beat = 60 / bpm;
+    const barBeats = st.bars * beatsPerBar;
+    const passes = demoMode ? 1 : st.passes;
+    const totalBeats = beatsPerBar + passes * barBeats;
+    // Fenster je Ton: knapp unter der Hälfte des Abstands zum Nachbarton.
+    const seq = [];
+    for (let p = 0; p < passes; p++) items.forEach((it, i) => seq.push({ ...it, i, pass: p, beatPos: beatsPerBar + p * barBeats + it.b }));
+    seq.forEach((e, k) => {
+      const prev = k > 0 ? e.beatPos - seq[k - 1].beatPos : 2;
+      const next = k < seq.length - 1 ? seq[k + 1].beatPos - e.beatPos : 2;
+      e.win = Math.min(0.3, 0.45 * Math.min(prev, next) * beat);
+    });
+    const m = engine.startMetronome(bpm, beatsPerBar, (n, t) => {
+      const delay = Math.max(0, (t - engine.ctx.currentTime) * 1000);
+      setTimeout(() => {
+        if (!run) return;
+        $lights.forEach((l, i) => l.classList.toggle('on', i === n % beatsPerBar));
+        $lights.forEach(l => l.classList.toggle('count', n < beatsPerBar));
+        if (n < beatsPerBar) $pass.textContent = demoMode ? 'Hör zu …' : `Einzählen: ${n + 1}`;
+        else if (!demoMode && n < totalBeats) $pass.textContent = `Durchgang ${Math.floor((n - beatsPerBar) / barBeats) + 1} von ${passes}`;
+      }, delay);
+      if (n >= totalBeats) setTimeout(() => finish(), delay + 50);
+    });
+    seq.forEach(e => { e.t = m.start + e.beatPos * beat; });
+    if (demoMode) {
+      seq.forEach(e => engine.playNote(e.midi, Math.min(0.9, beat * 0.9), e.t));
+      listener.ignoreUntil = seq[seq.length - 1].t + 0.5;
+    }
+
+    let pending = null; // Anschlag wartet auf erkannte Tonhöhe
+    const results = [];
+    let cursor = 0;
+    const passStates = () => {
+      const curPass = seq[Math.min(cursor, seq.length - 1)].pass;
+      const sts = [];
+      seq.forEach(e => { if (e.pass === curPass && e.result) sts[e.i] = e.result; });
+      return sts;
+    };
+    function judge(e) {
+      const err = e.err;
+      const pitchOk = e.pitch === undefined ? null : notesMatch(e.pitch, e.midi);
+      let r;
+      if (err === undefined) r = 'miss';
+      else if (pitchOk === false) r = 'wrong';
+      else if (Math.abs(err) <= 0.07) r = 'good';
+      else if (Math.abs(err) <= 0.14) r = 'ok';
+      else r = 'late';
+      e.result = r === 'good' ? 'hit' : r === 'ok' ? 'ok' : 'wrong';
+      e.r = r;
+      results.push(e);
+      const dot = document.createElement('span');
+      dot.className = 'td ' + (r === 'good' ? 'good' : r === 'ok' ? 'ok' : 'bad');
+      const ms = err !== undefined ? Math.round(err * 1000) : null;
+      dot.title = r === 'miss' ? 'nicht gespielt' : r === 'wrong' ? `falscher Ton (${noteName(e.pitch)} statt ${noteName(e.midi)})` : `${ms > 0 ? '+' : ''}${ms} ms`;
+      dot.textContent = r === 'miss' ? '–' : r === 'wrong' ? '✗' : (ms > 0 ? '+' : '') + ms;
+      $timing.appendChild(dot);
+      if (r === 'wrong' && e.pitch !== undefined) feedback(hintFor(e.pitch, e.midi), 'bad');
+      else if (r === 'late' || r === 'ok') feedback(err > 0 ? 'Etwas zu spät, hör genau auf den Klick.' : 'Etwas zu früh, nicht hetzen.', 'warn');
+      else if (r === 'good') feedback('Pünktlich!', 'good');
+      else if (r === 'miss') feedback(`Ton verpasst: ${noteName(e.midi)} (${STRINGS[e.s].name}-Saite, ${e.f === 0 ? 'leer' : e.f + '. Bund'})`, 'warn');
+    }
+
+    const off = demoMode ? () => {} : listener.add({
+      onOnset(t) {
+        // Nächsten offenen Ton im Zeitfenster suchen.
+        let best = null;
+        for (const e of seq) {
+          if (e.err !== undefined || e.r) continue;
+          const d = t - e.t;
+          if (Math.abs(d) <= e.win && (!best || Math.abs(d) < Math.abs(t - best.t))) best = e;
+        }
+        if (best) { best.err = t - best.t; pending = { e: best, until: performance.now() + 250 }; }
+      },
+      onNote({ midi }) {
+        if (pending && pending.e.pitch === undefined) pending.e.pitch = midi;
+      },
+    });
+
+    $timing.innerHTML = '';
+    feedback('');
+    run = {
+      off,
+      timer: setInterval(() => {
+        const now = engine.ctx.currentTime;
+        // Cursor (aktueller Ton) und Zielmarkierung auf dem Griffbrett
+        while (cursor < seq.length && now > seq[cursor].t + seq[cursor].win) cursor++;
+        const cur = seq[Math.min(cursor, seq.length - 1)];
+        if (!demoMode) {
+          seq.forEach(e => {
+            if (!e.r && now > e.t + e.win + 0.3 && (!pending || pending.e !== e || performance.now() > pending.until)) judge(e);
+          });
+        }
+        const upcoming = seq.find(e => now < e.t + 0.05);
+        fb.clear('next');
+        if (upcoming && upcoming.t - now < beat * 1.2) fb.mark([[upcoming.s, upcoming.f]], 'next');
+        draw(cur && now > seq[0].t - beat ? cur.i : -1, demoMode ? [] : passStates());
+      }, 40),
+    };
+    $('.start', $act).textContent = '■ Stopp';
+
+    function finish() {
+      if (!run) return;
+      if (!demoMode) {
+        seq.forEach(e => { if (!e.r) judge(e); });
+        const good = results.filter(e => e.r === 'good').length;
+        const ok = results.filter(e => e.r === 'ok').length;
+        const score = Math.round(((good + ok) / results.length) * 100);
+        const timed = results.filter(e => e.err !== undefined && e.r !== 'wrong');
+        const avg = timed.length ? timed.reduce((a, e) => a + e.err, 0) / timed.length : 0;
+        let msg = `<b>${score} %</b> der Töne richtig und im Takt (${good} pünktlich, ${ok} knapp).`;
+        if (timed.length > 4 && Math.abs(avg) > 0.06) {
+          msg += ` Du liegst im Schnitt ${Math.round(Math.abs(avg) * 1000)} ms ${avg > 0 ? 'hinter' : 'vor'} dem Klick.`;
+          if (avg > 0.08) msg += ' Falls sich das für dich pünktlich angefühlt hat: Miss die Latenz in den <a href="#einstellungen">Einstellungen</a>.';
+        }
+        if (score >= 75) { feedback(msg + ' Stark, Schritt geschafft!', 'good'); stepDone(); }
+        else feedback(msg + ' Ziel sind 75 %. Tipp: Tempo mit −5 verlangsamen und nochmal.', 'warn');
+      } else {
+        feedback('So klingt es. Jetzt du: Start drücken.', '');
+      }
+      stopRun();
+      draw();
+    }
+  }
+
+  $('.start', $act).addEventListener('click', async () => {
+    await engine.ensureContext();
+    if (run) { stopRun(); draw(); return; }
+    start(false);
+  });
+  $('.demo', $act).addEventListener('click', async () => {
+    await engine.ensureContext();
+    start(true);
+  });
+  return { stop: stopRun };
+}
+
+// --- Schritt: Griffbrett-Quiz
+function quizStep({ st, fb, $body, $act, $nt, feedback, stepDone }, standalone = false) {
+  const candidates = [];
+  st.strings.forEach(s => { for (let f = st.frets[0]; f <= st.frets[1]; f++) candidates.push(midiAt(s, f)); });
+  let pool = [...new Set(candidates)];
+  if (st.naturalOnly) pool = pool.filter(m => ![1, 3, 6, 8, 10].includes(pitchClass(m)));
+  const allowed = new Set(candidates);
+  let target = null, correct = 0, wrongInRow = 0, last = null;
+  const count = st.count || 10;
+  fb.setLabelMode('none');
+  $body.innerHTML = needAudioHint() + `
+    <p>Suche den Ton auf ${st.strings.length === 4 ? 'irgendeiner Saite' : st.strings.map(s => STRINGS[s].name).join('- oder ') + '-Saite'}
+    (Bund ${st.frets[0]} bis ${st.frets[1]}) und spiel ihn. Die Notennamen auf dem Griffbrett sind ausgeblendet.</p>
+    <div class="quiz"><div class="quiz-q">Finde: <b class="quiz-note">–</b></div><div class="quiz-score muted"></div></div>`;
+  $act.innerHTML = `<button class="btn ghost listen">♪ Ton anhören</button><button class="btn ghost reveal">Tipp zeigen</button>`;
+  const $note = $('.quiz-note', $body), $score = $('.quiz-score', $body);
+
+  function next() {
+    fb.clear();
+    wrongInRow = 0;
+    do { target = pool[Math.floor(Math.random() * pool.length)]; } while (pool.length > 1 && pitchClass(target) === last);
+    last = pitchClass(target);
+    $note.textContent = noteName(target);
+    $score.textContent = standalone ? `${correct} richtig` : `${correct} von ${count}`;
+    const pos = positionsFor(target).filter(([s, f]) => st.strings.includes(s) && f >= st.frets[0] && f <= st.frets[1]);
+    const [s, f] = pos[0];
+    renderNotation($nt, [{ s, f, midi: target }], { showStaff: store.s.showStaff, showTab: false, showNames: false });
+  }
+  function reveal() {
+    const pos = positionsFor(target).filter(([s, f]) => st.strings.includes(s) && f >= st.frets[0] && f <= st.frets[1]);
+    fb.mark(pos, 'target');
+    fb.setLabelMode('targets');
+  }
+  const off = listener.add({
+    onNote({ midi }) {
+      if (target === null) return;
+      if (pitchClass(midi) === pitchClass(target) && (allowed.has(midi) || store.s.octaveTolerant)) {
+        correct++;
+        fb.mark(positionsFor(midi).filter(([s]) => st.strings.includes(s)), 'hit');
+        fb.setLabelMode('targets');
+        feedback(`Richtig, das ist ${noteName(target)}!`, 'good');
+        const t = target; target = null;
+        if (!standalone && correct >= count) {
+          $score.textContent = `${correct} von ${count}`;
+          feedback(`Quiz geschafft: ${count} Töne gefunden!`, 'good');
+          stepDone();
+          return;
+        }
+        setTimeout(() => { fb.setLabelMode('none'); next(); }, 900);
+        void t;
+      } else {
+        wrongInRow++;
+        feedback(`Das war ${noteName(midi)}. Gesucht ist ${noteName(target)}.${wrongInRow >= 2 ? ' Ich zeige dir, wo er liegt.' : ''}`, 'bad');
+        if (wrongInRow >= 2) reveal();
+      }
+    },
+  });
+  $('.listen', $act).addEventListener('click', () => target !== null && playRef(target));
+  $('.reveal', $act).addEventListener('click', () => target !== null && reveal());
+  next();
+  return { stop: off };
+}
+
+// ---------------------------------------------------------------- Stimmgerät
+function viewTuner() {
+  view.innerHTML = `<section class="card"><h1>Stimmgerät</h1>${needAudioHint()}<div class="tuner-host"></div>
+    <details class="help"><summary>So stimmst du richtig</summary>
+      <p>Schlag die Saite kräftig an und lass sie klingen. Ist der Ton zu tief, drehst du die Mechanik so, dass die Saite straffer wird.
+      Stimm am besten immer von unten an den Ton heran. Wenn die Anzeige zwischen zwei Saiten springt, ist die Saite weit verstimmt:
+      Hör dir den Referenzton an und dreh in großen Schritten, bis der Name passt.</p></details></section>`;
+  const tv = new TunerView($('.tuner-host', view), { onRef: i => playRef(STRINGS[i].midi, 2) });
+  onLeave(listener.add({ onFrame: fr => tv.update(fr) }));
+}
+
+// ---------------------------------------------------------------- Griffbrett (frei + Quiz)
+function viewFretboard(arg) {
+  const quiz = arg === 'quiz';
+  view.innerHTML = `
+    <section class="card">
+      <div class="row-between"><h1>${quiz ? 'Griffbrett-Quiz' : 'Griffbrett'}</h1>
+        <div class="seg">
+          <a href="#griffbrett" class="${quiz ? '' : 'active'}">Frei spielen</a>
+          <a href="#griffbrett/quiz" class="${quiz ? 'active' : ''}">Quiz</a>
+        </div></div>
+      ${quiz ? `<div class="quiz-opts">Bereich: <select class="qrange">
+          <option value="5">Bund 0–5</option><option value="7">Bund 0–7</option><option value="12">Bund 0–12</option></select>
+          <label><input type="checkbox" class="qsharp"> mit ♯-Tönen</label></div>` :
+        `<p>Tippe auf einen Punkt, um den Ton zu hören. Wenn du spielst, zeige ich dir orange, wo dieser Ton überall liegt.
+         Derselbe Ton kommt auf dem Bass an mehreren Stellen vor.</p>
+         <div class="label-opts">Notennamen: <div class="seg small">
+          <button data-m="all">alle</button><button data-m="targets">nur gespielte</button><button data-m="none">aus</button></div></div>`}
+      <div class="step-body"></div>
+      <div class="feedback" aria-live="polite"></div>
+      <div class="step-actions"></div>
+    </section>
+    <section class="card board-card"><div class="fb-wrap"></div><div class="nt-wrap"></div><div class="played-big"></div></section>`;
+  const fb = new Fretboard($('.fb-wrap', view), { labelMode: quiz ? 'none' : store.s.labels, onClick: (s, f) => fretClick(fb, s, f) });
+  const $nt = $('.nt-wrap', view);
+  const feedback = (t, k = '') => { const el = $('.feedback', view); el.className = 'feedback ' + k; el.innerHTML = t; };
+
+  if (quiz) {
+    let runner = null;
+    const startQuiz = () => {
+      runner && runner.stop();
+      const maxF = +$('.qrange', view).value;
+      runner = quizStep({ st: { strings: [0, 1, 2, 3], frets: [0, maxF], naturalOnly: !$('.qsharp', view).checked }, fb, $body: $('.step-body', view), $act: $('.step-actions', view), $nt, feedback, stepDone() {} }, true);
+    };
+    $('.qrange', view).addEventListener('change', startQuiz);
+    $('.qsharp', view).addEventListener('change', startQuiz);
+    startQuiz();
+    onLeave(() => runner && runner.stop());
+    return;
+  }
+
+  view.querySelectorAll('.label-opts button').forEach(b => {
+    b.classList.toggle('active', b.dataset.m === fb.labelMode);
+    b.addEventListener('click', () => {
+      fb.setLabelMode(b.dataset.m); store.set('labels', b.dataset.m);
+      view.querySelectorAll('.label-opts button').forEach(x => x.classList.toggle('active', x === b));
+    });
+  });
+  const $big = $('.played-big', view);
+  let lastShown = null, clearT = null;
+  onLeave(listener.add({
+    onNote({ midi }) {
+      if (midi === lastShown) return;
+      lastShown = midi;
+      fb.clear('detected');
+      const pos = positionsFor(midi);
+      fb.mark(pos, 'detected');
+      $big.innerHTML = `Du spielst: <b>${noteName(midi)}</b> <span class="muted">${noteName(midi, true)}</span>`;
+      if (pos.length) renderNotation($nt, [{ s: pos[0][0], f: pos[0][1], midi }], { showStaff: store.s.showStaff, showTab: store.s.showTab, showNames: false });
+      clearTimeout(clearT);
+      clearT = setTimeout(() => { fb.clear('detected'); lastShown = null; }, 2500);
+    },
+  }));
+  onLeave(() => clearTimeout(clearT));
+}
+
+// ---------------------------------------------------------------- Einstellungen
+async function viewSettings() {
+  const s = store.s;
+  view.innerHTML = `
+    <section class="card"><h1>Einstellungen</h1>
+      <h2>Audio-Eingang</h2>
+      <div class="field"><label>Eingang</label><select class="dev"><option value="">Standard-Eingang</option></select>
+        <button class="btn small ghost refresh">Aktualisieren</button></div>
+      <p class="muted small">${isIOS
+        ? 'Auf dem iPad bestimmt iPadOS den Eingang: Ist der USB-C-Adapter eingesteckt, wird automatisch er verwendet. Eine Auswahl ist hier oft nicht möglich.'
+        : 'Wähle deinen Klinke-auf-USB-C-Adapter. Die Namen der Geräte erscheinen erst, nachdem du einmal „Audio starten“ erlaubt hast.'}</p>
+      <div class="field"><label>Empfindlichkeit</label>
+        <input type="range" class="sens" min="0.002" max="0.05" step="0.001" value="${s.sensitivity}">
+        <span class="muted small">links = empfindlicher (leise Signale), rechts = ignoriert mehr Rauschen</span></div>
+
+      <h2>Timing / Latenz</h2>
+      <p>Zwischen deinem Anschlag und dem Moment, in dem die App ihn hört, vergeht etwas Zeit. Miss das einmal, damit die Rhythmus-Bewertung fair ist.</p>
+      <div class="field"><label>Latenz</label><span class="lat">${s.latencyMs ? s.latencyMs + ' ms (gemessen)' : 'automatisch geschätzt'}</span>
+        <button class="btn small calib">Latenz messen</button><button class="btn small ghost latreset">Zurücksetzen</button></div>
+      <div class="calib-info muted"></div>
+
+      <h2>Anzeige</h2>
+      <div class="field"><label>Notennamen</label><select class="naming">
+        <option value="de" ${s.naming === 'de' ? 'selected' : ''}>Deutsch (H, z. B. C D E F G A H)</option>
+        <option value="int" ${s.naming === 'int' ? 'selected' : ''}>International (B statt H)</option></select></div>
+      <div class="field"><label>Namen auf dem Griffbrett</label><select class="labels">
+        <option value="all" ${s.labels === 'all' ? 'selected' : ''}>immer alle</option>
+        <option value="targets" ${s.labels === 'targets' ? 'selected' : ''}>nur bei markierten Tönen</option>
+        <option value="none" ${s.labels === 'none' ? 'selected' : ''}>aus (Profi-Modus)</option></select></div>
+      <label class="check"><input type="checkbox" class="staff" ${s.showStaff ? 'checked' : ''}> Notenzeile (Bassschlüssel) anzeigen</label>
+      <label class="check"><input type="checkbox" class="tab" ${s.showTab ? 'checked' : ''}> Tabulatur anzeigen</label>
+
+      <h2>Hilfen</h2>
+      <label class="check"><input type="checkbox" class="oct" ${s.octaveTolerant ? 'checked' : ''}> Oktave egal (wenn die Erkennung bei tiefen Tönen Oktaven verwechselt)</label>
+      <label class="check"><input type="checkbox" class="test" ${s.testMode ? 'checked' : ''}> Testmodus: Klick aufs Griffbrett zählt als gespielter Ton (ohne Bass ausprobieren)</label>
+
+      <h2>Fortschritt</h2>
+      <p class="muted small">Dein Fortschritt wird nur hier im Browser gespeichert. Mac und iPad haben jeweils einen eigenen Stand.</p>
+      <button class="btn ghost danger reset">Fortschritt löschen</button>
+    </section>
+    <section class="card"><h2>Mac oder iPad?</h2>
+      <p><b>Beides geht.</b> Am Mac funktionieren Safari und Chrome, dort kannst du den Eingang frei wählen und die Latenz ist meist geringer.
+      Auf dem iPad läuft jeder Browser intern mit Safari-Technik. Dort gilt:</p>
+      <ul>
+        <li>Der Adapter muss <b>vor</b> dem Tippen auf „Audio starten“ eingesteckt sein. iPadOS nimmt dann automatisch ihn als Eingang.</li>
+        <li>Die Verzögerung ist etwas größer. Miss sie einmal mit „Latenz messen“.</li>
+        <li>Bluetooth-Kopfhörer verzögern den Klick des Metronoms stark. Für Rhythmusübungen besser Lautsprecher oder Kabel nutzen.</li>
+        <li>Tiefe Referenztöne hört man über die eingebauten Lautsprecher nur leise (sie haben kaum Bass). Kopfhörer helfen.</li>
+        <li>Tipp: Über „Teilen → Zum Home-Bildschirm“ startet die App wie eine richtige App im Vollbild.</li>
+      </ul></section>`;
+
+  const $dev = $('.dev', view);
+  async function fillDevices() {
+    const list = await engine.listInputs();
+    $dev.innerHTML = '<option value="">Standard-Eingang</option>' + list.filter(d => d.deviceId && d.deviceId !== 'default')
+      .map((d, i) => `<option value="${esc(d.deviceId)}" ${d.deviceId === s.deviceId ? 'selected' : ''}>${esc(d.label || 'Eingang ' + (i + 1))}</option>`).join('');
+  }
+  fillDevices();
+  $('.refresh', view).addEventListener('click', fillDevices);
+  $dev.addEventListener('change', async () => { store.set('deviceId', $dev.value); if (engine.inputActive) await startAudio(); });
+  $('.sens', view).addEventListener('input', e => store.set('sensitivity', +e.target.value));
+  $('.naming', view).addEventListener('change', e => { store.set('naming', e.target.value); setNaming(e.target.value); });
+  $('.labels', view).addEventListener('change', e => store.set('labels', e.target.value));
+  $('.staff', view).addEventListener('change', e => store.set('showStaff', e.target.checked));
+  $('.tab', view).addEventListener('change', e => store.set('showTab', e.target.checked));
+  $('.oct', view).addEventListener('change', e => store.set('octaveTolerant', e.target.checked));
+  $('.test', view).addEventListener('change', e => { store.set('testMode', e.target.checked); updateAudioUi(); });
+  $('.reset', view).addEventListener('click', () => {
+    if (confirm('Wirklich den gesamten Fortschritt löschen?')) { store.reset(); setNaming('de'); toast('Fortschritt gelöscht'); route(); }
+  });
+  $('.latreset', view).addEventListener('click', () => { store.set('latencyMs', 0); $('.lat', view).textContent = 'automatisch geschätzt'; });
+
+  // Latenzmessung: 16 Klicks bei 80 BPM, du spielst ab Klick 5 eine leere Saite mit.
+  let calib = null;
+  $('.calib', view).addEventListener('click', async () => {
+    if (!engine.inputActive) { toast('Bitte zuerst „Audio starten“.'); return; }
+    if (calib) return;
+    const $info = $('.calib-info', view);
+    const beat = 60 / 80;
+    const raw = [];
+    const saved = store.s.latencyMs;
+    store.s.latencyMs = 0.0001; // Rohwerte messen (≈ keine Korrektur)
+    const m = engine.startMetronome(80, 4, (n) => {
+      setTimeout(() => { $info.textContent = n < 4 ? `Hör zu … ${n + 1}` : `Spiel mit! ${n - 3} / 12`; }, 0);
+    });
+    const off = listener.add({
+      onOnset(t) {
+        const n = Math.round((t - m.start) / beat);
+        if (n < 4 || n > 15) return;
+        const d = t - (m.start + n * beat);
+        if (Math.abs(d) < 0.3) raw.push(d);
+      },
+    });
+    calib = setTimeout(() => {
+      engine.stopMetronome(); off(); calib = null;
+      if (raw.length < 6) {
+        store.s.latencyMs = saved; store.save();
+        $info.textContent = `Nur ${raw.length} Anschläge erkannt. Versuch es nochmal und spiel kräftig mit jedem Klick.`;
+        return;
+      }
+      raw.sort((a, b) => a - b);
+      const med = raw[Math.floor(raw.length / 2)];
+      const ms = Math.max(1, Math.round(med * 1000));
+      store.set('latencyMs', ms);
+      $('.lat', view).textContent = ms + ' ms (gemessen)';
+      $info.textContent = `Fertig: ${raw.length} Anschläge, Latenz ${ms} ms. Die Rhythmus-Bewertung zieht das jetzt ab.`;
+    }, (16 * beat + 0.6) * 1000);
+    onLeave(() => { if (calib) { clearTimeout(calib); engine.stopMetronome(); off(); calib = null; store.s.latencyMs = saved; } });
+    $info.textContent = 'Gleich geht\'s los: 4 Klicks zuhören, dann 12-mal eine leere Saite genau auf den Klick spielen.';
+  });
+}
+
+// ---------------------------------------------------------------- Start
+updateAudioUi();
+route();
+if (!window.isSecureContext) {
+  toast('Hinweis: Der Audio-Eingang funktioniert nur über HTTPS (z. B. GitHub Pages) oder localhost.', 8000);
+}
