@@ -49,6 +49,7 @@ export class AudioEngine {
     const track = this.stream.getAudioTracks()[0];
     this.deviceLabel = track?.label || 'Audio-Eingang';
     const src = this.ctx.createMediaStreamSource(this.stream);
+    this.src = src;
     this.analyser = this.ctx.createAnalyser();
     this.analyser.fftSize = 4096;
     this.analyser.smoothingTimeConstant = 0;
@@ -59,10 +60,53 @@ export class AudioEngine {
   }
 
   stopInput() {
+    this.stopRecording();
     if (this.stream) this.stream.getTracks().forEach(t => t.stop());
     this.stream = null;
     this.analyser = null;
     this.inputActive = false;
+  }
+
+  // ------------------------------------------------------------ Aufnahme
+  get canRecord() { return typeof MediaRecorder !== 'undefined'; }
+
+  /** Nimmt den Bass auf, auf Wunsch gemischt mit Klick und Referenztönen der App. */
+  startRecording(withApp = true) {
+    if (!this.canRecord) throw new Error('Dieser Browser kann nicht aufnehmen.');
+    if (!this.src) throw new Error('Bitte zuerst „Audio starten“.');
+    this.stopRecording();
+    const dest = this.ctx.createMediaStreamDestination();
+    this.src.connect(dest);
+    if (withApp) this.master.connect(dest);
+    const types = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
+    const mimeType = types.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+    const rec = new MediaRecorder(dest.stream, mimeType ? { mimeType } : undefined);
+    const chunks = [];
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    const done = new Promise(resolve => {
+      rec.onstop = () => {
+        try { this.src && this.src.disconnect(dest); } catch { /* schon getrennt */ }
+        try { this.master.disconnect(dest); } catch { /* schon getrennt */ }
+        resolve(new Blob(chunks, { type: rec.mimeType || mimeType || 'audio/webm' }));
+      };
+    });
+    rec.start();
+    this.rec = { rec, done, started: performance.now() };
+    return this.rec;
+  }
+
+  /** Beendet die Aufnahme und liefert die Datei (Blob) oder null. */
+  async stopRecording() {
+    const r = this.rec;
+    this.rec = null;
+    if (!r) return null;
+    if (r.rec.state !== 'inactive') r.rec.stop();
+    return r.done;
+  }
+
+  /** Mehrere Töne gleichzeitig (Akkord), z. B. für die Gehörbildung. */
+  playChord(midis, dur = 1.6, when = 0) {
+    midis.forEach(m => this.playNote(m, dur, when, 0.55));
   }
 
   /** Liest das aktuelle Eingangssignal und gibt Tonhöhe + Pegel zurück. */

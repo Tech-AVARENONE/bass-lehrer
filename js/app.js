@@ -8,6 +8,7 @@ import { TunerView } from './tuner.js';
 import { LESSONS, UNITS, lessonById } from './lessons.js';
 import { store, masteryOf, REVIEW_DAYS } from './progress.js';
 import { BADGES, checkBadges } from './badges.js';
+import { EAR_MODES, ROUND, earHint, shapeText, lowPos } from './ear.js';
 
 store.load();
 setNaming(store.s.naming);
@@ -150,7 +151,7 @@ function notesMatch(played, target) {
 }
 
 // ---------------------------------------------------------------- Router
-const routes = { heute: viewToday, lektionen: viewLessons, lektion: viewLesson, wiederholen: viewReview, stimmen: viewTuner, griffbrett: viewFretboard, einstellungen: viewSettings };
+const routes = { heute: viewToday, lektionen: viewLessons, lektion: viewLesson, wiederholen: viewReview, hoeren: viewEar, stimmen: viewTuner, griffbrett: viewFretboard, einstellungen: viewSettings };
 
 function route() {
   leaveView();
@@ -178,6 +179,8 @@ function viewToday() {
   const due = dueList();
   const earned = BADGES.filter(b => store.data.badges[b.id]);
   const minToday = store.minutesToday();
+  const dayNo = Math.floor(Date.now() / 86400000);
+  const earToday = EAR_MODES[dayNo % EAR_MODES.length];
   const repItem = due.length
     ? `<li><a href="#wiederholen"><span class="pt">10 Min.</span> <b>Wiederholen: ${due.length} ${due.length === 1 ? 'Lektion' : 'Lektionen'} fällig</b><br><span class="muted">${esc(due.slice(0, 3).map(l => l.title).join(', '))}${due.length > 3 ? ' …' : ''}. Gemischt geübt, jedes Mal etwas anspruchsvoller.</span></a></li>`
     : doneCount ? `<li><a href="#wiederholen/frei"><span class="pt">10 Min.</span> <b>Festigen (freiwillig)</b><br><span class="muted">Heute ist keine Wiederholung fällig. Hol dir Sterne bei Übungen, die noch wackeln.</span></a></li>` : '';
@@ -207,8 +210,8 @@ function viewToday() {
         <li><a href="#stimmen"><span class="pt">5 Min.</span> <b>Stimmen und Aufwärmen</b><br><span class="muted">Stimm deinen Bass und spiel ein paar leere Saiten im Wechselschlag.</span></a></li>
         ${repItem}
         <li><a href="#lektion/${nl.id}"><span class="pt">15 Min.</span> <b>Neu: ${esc(nl.title)}</b><br><span class="muted">${esc(nl.goal)}</span></a></li>
-        <li><a href="#griffbrett/quiz"><span class="pt">5 Min.</span> <b>Griffbrett-Quiz</b><br><span class="muted">Noten finden: so lernst du die Notennamen nebenbei.</span></a></li>
-        <li><a href="#griffbrett"><span class="pt">5 Min.</span> <b>Frei spielen</b><br><span class="muted">Probier Töne aus. Die App zeigt dir, was du spielst.</span></a></li>
+        <li><a href="#hoeren/${earToday.id}"><span class="pt">5 Min.</span> <b>Gehörbildung: ${earToday.title}</b><br><span class="muted">Stufe ${store.earLevel(earToday.id) + 1}: ${esc(earToday.levels[store.earLevel(earToday.id)])}. Jeden Tag eine andere Hör-Übung.</span></a></li>
+        <li><a href="#griffbrett/quiz"><span class="pt">5 Min.</span> <b>Griffbrett-Quiz, dann frei spielen</b><br><span class="muted">Noten finden, danach einfach ausprobieren und dich dabei aufnehmen.</span></a></li>
       </ol>
     </section>
     ${!engine.inputActive ? `<section class="card note-card"><p><b>Tipp:</b> Tippe oben rechts auf <b>Audio starten</b>, damit ich dich hören kann.
@@ -393,6 +396,7 @@ function runSession(cfg) {
         <div class="step-body"></div>
         <div class="feedback" aria-live="polite"></div>
         <div class="step-actions"></div>
+        <div class="rec-host"></div>
       </section>
       <section class="card board-card">
         <div class="fb-wrap"></div>
@@ -407,7 +411,8 @@ function runSession(cfg) {
   const fb = new Fretboard($('.fb-wrap', view), { labelMode: store.s.labels, onClick: (s, f) => fretClick(fb, s, f) });
   const $title = $('.step-title', view), $body = $('.step-body', view), $fbk = $('.feedback', view), $act = $('.step-actions', view);
   const $dots = $('.steps-dots', view), $nt = $('.nt-wrap', view), $board = $('.board-card', view), $meta = $('.step-meta', view);
-  let runner = null;
+  let runner = null, recUi = null;
+  const $rec = $('.rec-host', view);
 
   function feedback(text, kind = '') { $fbk.className = 'feedback ' + kind; $fbk.innerHTML = text; }
   function dots() {
@@ -431,6 +436,8 @@ function runSession(cfg) {
   function show(i) {
     if (runner) runner.stop();
     runner = null;
+    if (recUi) recUi.stop();
+    recUi = null; $rec.innerHTML = '';
     stepIdx = Math.max(0, Math.min(items.length - 1, i));
     const it = items[stepIdx];
     const st = it.st;
@@ -461,6 +468,7 @@ function runSession(cfg) {
     else if (st.type === 'play') runner = playStep(ctx);
     else if (st.type === 'rhythm') runner = rhythmStep(ctx);
     else if (st.type === 'quiz') runner = quizStep(ctx);
+    if (st.type === 'play' || st.type === 'rhythm') recUi = recorderUi($rec);
     dots(); meta();
   }
 
@@ -468,9 +476,9 @@ function runSession(cfg) {
   $('.go-next', view).addEventListener('click', () => {
     if (cfg.onNext) cfg.onNext(stepIdx);
     if (stepIdx < items.length - 1) show(stepIdx + 1);
-    else { if (runner) runner.stop(); runner = null; cfg.onFinish(); }
+    else { if (runner) runner.stop(); runner = null; if (recUi) recUi.stop(); recUi = null; cfg.onFinish(); }
   });
-  onLeave(() => runner && runner.stop());
+  onLeave(() => { if (runner) runner.stop(); if (recUi) recUi.stop(); });
   show(stepIdx);
 }
 
@@ -832,6 +840,218 @@ function quizStep({ st: st0, fb, $body, $act, $nt, feedback, stepDone, variant =
   return { stop: off };
 }
 
+// ---------------------------------------------------------------- Aufnahme
+/** Aufnahme-Knopf: nimmt Bass (plus Klick/Referenztöne) auf und spielt es direkt wieder ab. */
+function recorderUi($host) {
+  if (!engine.canRecord) { $host.innerHTML = ''; return { stop() {} }; }
+  $host.innerHTML = `<div class="rec"><button class="btn small ghost rec-btn">● Aufnehmen</button><span class="rec-time muted small"></span>
+    <div class="rec-out"></div></div>`;
+  const $btn = $('.rec-btn', $host), $time = $('.rec-time', $host), $out = $('.rec-out', $host);
+  let timer = null, url = null, recording = false;
+  async function stop(show = true) {
+    if (!recording) return;
+    recording = false;
+    clearInterval(timer);
+    $btn.textContent = '● Aufnehmen'; $btn.classList.remove('recording'); $time.textContent = '';
+    const blob = await engine.stopRecording();
+    if (!show || !blob || !blob.size) return;
+    if (url) URL.revokeObjectURL(url);
+    url = URL.createObjectURL(blob);
+    const ext = /mp4/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : 'webm';
+    const d = new Date();
+    const name = `bass-aufnahme-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.${ext}`;
+    $out.innerHTML = `<audio controls src="${url}"></audio><a class="btn small ghost" href="${url}" download="${name}">Speichern</a>
+      <p class="muted small">Hör genau hin: Klingt jeder Ton sauber aus, ohne Schnarren? Sitzen die Töne auf dem Klick? Was dir auffällt, ist dein Ziel für den nächsten Durchgang.</p>`;
+  }
+  $btn.addEventListener('click', async () => {
+    if (recording) { stop(); return; }
+    if (!engine.inputActive) { toast('Bitte zuerst oben „Audio starten“.'); return; }
+    try { engine.startRecording(true); } catch (e) { toast(e.message); return; }
+    recording = true;
+    const t0 = performance.now();
+    $btn.textContent = '■ Aufnahme stoppen'; $btn.classList.add('recording');
+    timer = setInterval(() => {
+      const sec = Math.floor((performance.now() - t0) / 1000);
+      $time.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+      if (sec >= 180) stop();
+    }, 250);
+  });
+  return { stop() { stop(false); if (url) setTimeout(() => URL.revokeObjectURL(url), 1000); } };
+}
+
+// ---------------------------------------------------------------- Gehörbildung
+function viewEar(arg) {
+  const mode = EAR_MODES.find(m => m.id === arg) || EAR_MODES[0];
+  let level = store.earLevel(mode.id);
+  view.innerHTML = `
+    <section class="card">
+      <div class="row-between"><h1>Gehörbildung</h1>
+        <div class="seg">${EAR_MODES.map(m => `<a href="#hoeren/${m.id}" class="${m === mode ? 'active' : ''}">${m.icon} ${m.title}</a>`).join('')}</div></div>
+      <p>${mode.intro}</p>
+      <div class="ear-levels"></div>
+      <div class="ear-status muted small"></div>
+      <div class="ear-prompt"></div>
+      <div class="ear-choices"></div>
+      <div class="feedback" aria-live="polite"></div>
+      <div class="step-actions">
+        <button class="btn start">▶ Runde starten</button>
+        <button class="btn ghost replay" hidden>♪ Nochmal hören</button>
+        <button class="btn next" hidden>Nächste ›</button>
+        <button class="btn ghost levelup" hidden>Nächste Stufe ›</button>
+      </div>
+    </section>
+    <section class="card board-card"><div class="fb-wrap"></div></section>
+    <section class="card note-card"><p class="small"><b>Tipp:</b> Fünf Minuten am Tag bringen mehr als eine Stunde am Wochenende.
+      Summ den Ton zuerst leise mit, bevor du ihn suchst. ${isIOS ? 'Über Kopfhörer per Kabel hörst du die tiefen Töne deutlich besser als über die iPad-Lautsprecher.' : ''}
+      ${!engine.inputActive && !store.s.testMode ? '<br>Für die Übungen zum Nachspielen oben auf <b>Audio starten</b> tippen.' : ''}</p></section>`;
+
+  const fb = new Fretboard($('.fb-wrap', view), { labelMode: 'none', onClick: (s, f) => fretClick(fb, s, f) });
+  const $levels = $('.ear-levels', view), $status = $('.ear-status', view), $prompt = $('.ear-prompt', view), $choices = $('.ear-choices', view);
+  const $start = $('.start', view), $replay = $('.replay', view), $next = $('.next', view), $levelup = $('.levelup', view);
+  const feedback = (t, k = '') => { const el = $('.feedback', view); el.className = 'feedback ' + k; el.innerHTML = t; };
+  let task = null, q = 0, firstTry = 0, pos = 0, mistakes = 0, solved = false, advanceT = null;
+
+  function drawLevels() {
+    const un = store.earLevel(mode.id);
+    $levels.innerHTML = mode.levels.map((name, i) => {
+      const b = store.getBest(`ear:${mode.id}:${i}`);
+      return `<button class="lvl ${i === level ? 'active' : ''}" data-i="${i}" ${i > un ? 'disabled' : ''}>
+        <b>Stufe ${i + 1}</b> ${i > un ? '🔒' : b && b.stars ? `<span class="stars">${starStr(b.stars)}</span>` : ''}<br><span class="small">${esc(name)}</span></button>`;
+    }).join('');
+    $levels.querySelectorAll('.lvl').forEach(btn => btn.addEventListener('click', () => {
+      level = +btn.dataset.i; reset(); drawLevels();
+    }));
+  }
+  function reset() {
+    clearTimeout(advanceT);
+    task = null; q = 0; firstTry = 0;
+    $start.hidden = false; $start.textContent = '▶ Runde starten';
+    $replay.hidden = true; $next.hidden = true; $levelup.hidden = true;
+    $prompt.innerHTML = ''; $choices.innerHTML = ''; $status.textContent = `Eine Runde hat ${ROUND} Aufgaben. Ab 8 beim ersten Versuch richtig wird die nächste Stufe frei.`;
+    feedback(''); fb.clear(); fb.setLabelMode('none');
+  }
+
+  async function playTask() {
+    if (!task) return;
+    await engine.ensureContext();
+    const t0 = engine.ctx.currentTime + 0.1;
+    let end = t0;
+    if (task.chord) { engine.playChord(task.chord, 1.8, t0); end = t0 + 1.8; }
+    else {
+      task.play.forEach((m, i) => engine.playNote(m, 0.75, t0 + i * 0.8));
+      end = t0 + task.play.length * 0.8;
+      if (task.harmonic) { engine.playChord(task.harmonic, 1.4, end + 0.2); end += 1.6; }
+    }
+    listener.ignoreUntil = end + 0.25;
+  }
+
+  function drawPrompt() {
+    const n = task.targets ? task.targets.length : 0;
+    let txt;
+    if (mode.id === 'ton') txt = 'Spiel den Ton nach.';
+    else if (mode.id === 'motiv') txt = `Spiel die ${n} Töne nach: ` + task.targets.map((m, i) => `<span class="mdot ${i < pos ? 'ok' : ''}">${i < pos ? noteName(m) : '?'}</span>`).join(' ');
+    else if (mode.id === 'grundton') txt = 'Spiel den Grundton dieses Akkords.';
+    else txt = 'Welches Intervall war das?';
+    $prompt.innerHTML = `<p class="ear-ask">${txt}</p>`;
+    $status.textContent = `Aufgabe ${q} von ${ROUND} · ${firstTry} beim ersten Versuch richtig`;
+  }
+
+  function ask() {
+    clearTimeout(advanceT);
+    q++; pos = 0; mistakes = 0; solved = false;
+    task = mode.make(level);
+    fb.clear(); fb.setLabelMode('none'); feedback('');
+    $next.hidden = true; $replay.hidden = false; $start.hidden = true; $levelup.hidden = true;
+    $choices.innerHTML = task.kind === 'choice'
+      ? task.choices.map(c => `<button class="btn ghost choice" data-c="${esc(c)}">${esc(c)}</button>`).join('') : '';
+    $choices.querySelectorAll('.choice').forEach(b => b.addEventListener('click', () => choose(b)));
+    drawPrompt();
+    playTask();
+  }
+
+  function solve(text) {
+    solved = true;
+    if (mistakes === 0) firstTry++;
+    feedback(text, 'good');
+    drawPrompt();
+    $status.textContent = `Aufgabe ${q} von ${ROUND} · ${firstTry} beim ersten Versuch richtig`;
+    if (task.kind === 'play') advanceT = setTimeout(() => (q >= ROUND ? finish() : ask()), 1700);
+    else $next.hidden = false;
+    $next.textContent = q >= ROUND ? 'Auswertung ›' : 'Nächste ›';
+  }
+
+  function choose(btn) {
+    if (solved) return;
+    const c = btn.dataset.c;
+    if (c === task.correct) {
+      btn.classList.add('right');
+      const [a, b] = task.shape;
+      fb.mark([a], 'target'); fb.mark([b], 'hit'); fb.setLabelMode('targets');
+      solve(`Richtig, ${/ton$/.test(c) ? 'ein' : 'eine'} ${c}! Als Griffbild: ${shapeText(a, b)}. Tippe die beiden Punkte an, um sie nochmal zu hören.`);
+    } else {
+      mistakes++;
+      btn.classList.add('wrong'); btn.disabled = true;
+      feedback('Nicht ganz. Hör nochmal hin und vergleiche den Abstand.', 'bad');
+    }
+  }
+
+  const off = listener.add({
+    onNote({ midi }) {
+      if (!task || solved || task.kind !== 'play') return;
+      const target = task.targets[pos];
+      if (pitchClass(midi) === pitchClass(target)) {
+        const p = positionsFor(midi)[0];
+        if (p) fb.flash(p[0], p[1]);
+        pos++;
+        if (pos >= task.targets.length) {
+          fb.clear(); fb.mark(task.targets.map(lowPos), 'hit'); fb.setLabelMode('targets');
+          const oct = midi !== target ? ' (in einer anderen Oktave, das zählt auch)' : '';
+          if (mode.id === 'grundton') solve(`Richtig: ${noteName(task.root)}${task.chordName === 'min' ? '-Moll' : '-Dur'}, Grundton ${noteName(task.root)}${oct}.`);
+          else if (mode.id === 'motiv') solve(`Richtig: ${task.targets.map(m => noteName(m)).join(' – ')}`);
+          else solve(`Richtig, das ist ${noteName(target)}${oct}!`);
+        } else {
+          feedback(`${noteName(midi)} ✓ Weiter mit dem nächsten Ton.`, 'good');
+          drawPrompt();
+        }
+      } else {
+        mistakes++;
+        if (mistakes >= 3) {
+          fb.clear(); fb.mark([lowPos(target)], 'target'); fb.setLabelMode('targets');
+          feedback(`${earHint(midi, target)} Ich zeige dir, wo er liegt: Spiel ihn, dann geht es weiter.`, 'warn');
+        } else feedback(earHint(midi, target), 'bad');
+      }
+    },
+  });
+
+  function finish() {
+    task = null;
+    $replay.hidden = true; $next.hidden = true; $choices.innerHTML = ''; $prompt.innerHTML = '';
+    const stars = firstTry >= 9 ? 3 : firstTry >= 7 ? 2 : firstTry >= 5 ? 1 : 0;
+    let msg = `<b>${firstTry} von ${ROUND}</b> beim ersten Versuch richtig. `;
+    if (stars) {
+      const better = store.recordResult(`ear:${mode.id}:${level}`, { stars, score: firstTry * 10 });
+      msg = `<span class="stars">${starStr(stars)}</span> ` + msg + (better.stars ? 'Neuer Bestwert! ' : '');
+    }
+    let unlocked = false;
+    if (firstTry >= 8 && level < 3) unlocked = store.unlockEar(mode.id, level + 1);
+    if (unlocked) msg += `Stufe ${level + 2} ist jetzt frei: ${esc(mode.levels[level + 1])}.`;
+    else if (firstTry < 8 && level < 3 && level === store.earLevel(mode.id)) msg += 'Ab 8 richtigen wird die nächste Stufe frei. Gleich nochmal?';
+    feedback(msg, stars ? 'good' : 'warn');
+    $start.hidden = false; $start.textContent = '↺ Nochmal';
+    $levelup.hidden = !(level < store.earLevel(mode.id));
+    $status.textContent = '';
+    drawLevels();
+    announceBadges();
+  }
+
+  $start.addEventListener('click', async () => { await engine.ensureContext(); q = 0; firstTry = 0; ask(); });
+  $replay.addEventListener('click', playTask);
+  $next.addEventListener('click', () => (q >= ROUND ? finish() : ask()));
+  $levelup.addEventListener('click', () => { level = Math.min(3, level + 1); reset(); drawLevels(); });
+  onLeave(() => { off(); clearTimeout(advanceT); });
+  drawLevels(); reset();
+}
+
 // ---------------------------------------------------------------- Stimmgerät
 function viewTuner() {
   view.innerHTML = `<section class="card"><h1>Stimmgerät</h1>${needAudioHint()}<div class="tuner-host"></div>
@@ -864,7 +1084,8 @@ function viewFretboard(arg) {
       <div class="feedback" aria-live="polite"></div>
       <div class="step-actions"></div>
     </section>
-    <section class="card board-card"><div class="fb-wrap"></div><div class="nt-wrap"></div><div class="played-big"></div></section>`;
+    <section class="card board-card"><div class="fb-wrap"></div><div class="nt-wrap"></div><div class="played-big"></div></section>
+    ${quiz ? '' : '<section class="card"><h2>Aufnehmen</h2><p class="muted small">Spiel frei oder übe eine Linie, nimm dich auf und hör es dir an. Das ist einer der schnellsten Wege, besser zu werden.</p><div class="rec-host"></div></section>'}`;
   const fb = new Fretboard($('.fb-wrap', view), { labelMode: quiz ? 'none' : store.s.labels, onClick: (s, f) => fretClick(fb, s, f) });
   const $nt = $('.nt-wrap', view);
   const feedback = (t, k = '') => { const el = $('.feedback', view); el.className = 'feedback ' + k; el.innerHTML = t; };
@@ -890,6 +1111,8 @@ function viewFretboard(arg) {
       view.querySelectorAll('.label-opts button').forEach(x => x.classList.toggle('active', x === b));
     });
   });
+  const recFree = recorderUi($('.rec-host', view));
+  onLeave(() => recFree.stop());
   const $big = $('.played-big', view);
   let lastShown = null, clearT = null;
   onLeave(listener.add({

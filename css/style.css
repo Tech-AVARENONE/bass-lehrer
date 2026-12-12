@@ -278,3 +278,23 @@ body.test-mode .test-badge { display: block; }
 .nbadge[hidden] { display: none; }
 .summary { padding-left: 1.2rem; }
 .summary li { margin-bottom: .5rem; }
+
+/* Gehörbildung und Aufnahme */
+.ear-levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .5rem; margin: .8rem 0; }
+.lvl { appearance: none; text-align: left; background: var(--card2); color: var(--text); border: 2px solid transparent; border-radius: 12px; padding: .55rem .8rem; font: inherit; cursor: pointer; }
+.lvl.active { border-color: var(--accent); }
+.lvl:disabled { opacity: .45; cursor: default; }
+.lvl .small { color: var(--muted); }
+.ear-ask { font-size: 1.25rem; font-weight: 600; margin: .6rem 0; }
+.mdot { display: inline-block; min-width: 2em; text-align: center; padding: .1rem .4rem; border-radius: 8px; background: var(--card2); margin-right: .2rem; }
+.mdot.ok { background: var(--good); color: #052; }
+.ear-choices { display: flex; flex-wrap: wrap; gap: .5rem; margin: .4rem 0; }
+.btn.choice.right, .btn.choice.right:hover { background: var(--good); color: #052; }
+.btn.choice.wrong { background: rgba(255, 100, 100, .2); color: var(--bad); }
+.seg { flex-wrap: wrap; }
+.rec { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .8rem; }
+.rec-btn.recording { color: var(--bad); animation: pulse 1.2s ease-in-out infinite; }
+.rec-out { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.rec-out:empty { display: none; }
+.rec-out audio { max-width: 100%; height: 36px; }
+.rec-out p { flex-basis: 100%; margin: 0; }

@@ -16,6 +16,8 @@ Eine kostenlose Web-App, mit der du E-Bass von Grund auf lernst. Sie hört dir �
 - **Wiederholen in wachsenden Abständen:** Geschaffte Lektionen kommen nach 1, 3, 7, 14 und 30 Tagen zurück, gemischt aus mehreren Lektionen. Jede Wiederholung wird etwas anspruchsvoller (ohne Notennamen, schneller, nur nach Noten und Tab). Stufen: 🌱 gelernt → 🌿 gefestigt → 🌳 gemeistert
 - **Sterne und Rekorde:** 1 bis 3 Sterne pro Übung, Tempo-Rekord pro Rhythmusübung
 - **Tempo-Treppe:** Rhythmusübungen starten langsamer und werden bei 90 % automatisch 5 BPM schneller, bis zum Zieltempo
+- **Gehörbildung** in vier Übungen mit je vier Stufen: Ton nachspielen, Motive nachspielen, Intervalle hören (mit Griffbild), Grundton eines Akkords finden. Ab 8 von 10 wird die nächste Stufe frei
+- **Selbstaufnahme** in Spiel- und Rhythmusübungen und beim freien Spielen: aufnehmen, direkt anhören, auf Wunsch speichern (bleibt auf dem Gerät)
 - **Wochenziel** statt Druck durch Serien: z. B. an 5 von 7 Tagen mindestens 20 Minuten (einstellbar), dazu leise **Meilensteine**
 - Fortschritt bleibt lokal im Browser gespeichert, kein Konto, keine Kosten
 - **Fortschritt sichern und laden** als kleine Datei (z. B. über iCloud Drive), um zwischen Mac und iPad zu wechseln oder eine Sicherung zu haben
@@ -64,4 +66,5 @@ js/notation.js      Notenzeile und Tabulatur (SVG)
 js/tuner.js         Stimmgerät
 js/progress.js      Fortschritt, Bestwerte, Wiederholungsplan, Wochenziel (localStorage)
 js/badges.js        Meilensteine
+js/ear.js           Gehörbildung (Aufgaben je Stufe)
 ```

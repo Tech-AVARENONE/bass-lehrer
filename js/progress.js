@@ -25,6 +25,7 @@ const DEFAULTS = {
   best: {},        // `${lessonId}:${i}` -> { stars, score, bpm } (Bestwerte)
   review: {},      // lessonId -> { level, due: 'YYYY-MM-DD', last } (Wiederholungsplan)
   badges: {},      // Meilenstein-ID -> Datum
+  ear: {},         // Gehörbildung: Übung -> freigeschaltete Stufe (0–3)
 };
 
 // Abstände (Tage) bis zur nächsten Wiederholung, je nach Stufe der Lektion.
@@ -143,6 +144,8 @@ export const store = {
     const reached = days.filter(d => d.reached).length;
     return { days, reached, goal: this.s.weekGoalDays, done: reached >= this.s.weekGoalDays };
   },
+  earLevel(mode) { return this.data.ear[mode] || 0; },
+  unlockEar(mode, level) { if (level > this.earLevel(mode)) { this.data.ear[mode] = Math.min(3, level); this.save(); return true; } return false; },
   totalMinutes() { return Math.floor(Object.values(this.data.practice).reduce((a, b) => a + b, 0) / 60); },
   isDone(lessonId) { return !!this.data.done[lessonId]; },
   addPractice(sec) {
@@ -177,7 +180,7 @@ export const store = {
     return JSON.stringify({
       app: 'bass-lehrer', version: 1, exported: new Date().toISOString(),
       done: d.done, stepDone: d.stepDone, practice: d.practice, last: d.last,
-      best: d.best, review: d.review, badges: d.badges,
+      best: d.best, review: d.review, badges: d.badges, ear: d.ear,
     }, null, 1);
   },
 
@@ -208,6 +211,7 @@ export const store = {
       if (!o || v.level > o.level || (v.level === o.level && (v.last || '') > (o.last || ''))) d.review[k] = { level: +v.level || 0, due: v.due, last: v.last || v.due };
     }
     for (const [k, v] of Object.entries(b.badges || {})) if (!d.badges[k]) d.badges[k] = v;
+    for (const [k, v] of Object.entries(b.ear || {})) if (Number.isInteger(v)) d.ear[k] = Math.max(d.ear[k] || 0, Math.min(3, v));
     this.save();
     return { newLessons, exported: b.exported };
   },
