@@ -9,6 +9,12 @@ Bass-Lehrer ist eine Web-App für Mac und iPad. Sie hört über den Audio-Eingan
 
 ▶ [Erklärvideo ansehen (MP4, ca. 1:40 Min., ohne Ton)](docs/bass-lehrer-erklaervideo.mp4)
 
+
+
+https://github.com/user-attachments/assets/7a9ca091-7ed0-426f-8cc6-828f422e7557
+
+
+
 ## Warum es die App gibt
 
 YouTube-Videos zeigen, wie etwas klingt, aber sie hören nicht zurück. Ohne Notenkenntnisse und ohne Gefühl dafür, wie ein Ton klingen soll, fehlt die Rückmeldung, ob man es richtig macht. Bass-Lehrer schließt diese Lücke: Der Bass geht über den Verstärker und einen Klinke-auf-USB-C-Adapter direkt in den Mac oder das iPad, die App erkennt jeden gespielten Ton und gibt sofort Feedback. Das Griffbrett steht im Mittelpunkt, Notenzeile und Tab laufen parallel mit, damit man das Notenlesen nebenbei lernt.
