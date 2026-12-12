@@ -81,6 +81,12 @@ Hinweise fürs iPad:
 - Mac und iPad speichern den Fortschritt jeweils getrennt. Mit „Fortschritt sichern“ und „Fortschritt laden“ in den Einstellungen nimmst du ihn mit.
 - Safari löscht Daten von Webseiten, die 7 Tage nicht geöffnet wurden. Als App auf dem Home-Bildschirm passiert das nicht.
 
+## Als Mac- und iPad-App mit Coach (in Arbeit)
+
+Im Ordner [`apple/`](apple/) liegt eine native App für Mac und iPad. Sie zeigt die Web-App an und ergänzt einen Coach,
+der nach Übungen Feedback gibt, einen Tagesplan baut und Fragen beantwortet. Auf Geräten mit Apple Intelligence
+schreibt er mit dem Apple-Modell direkt auf dem Gerät. Anleitung zum Bauen mit Xcode: [apple/README.md](apple/README.md).
+
 ## Ohne Bass ausprobieren
 
 In den Einstellungen den **Testmodus** einschalten: Dann zählt ein Klick aufs Griffbrett als gespielter Ton. So sind auch das Erklärvideo und die Screenshots entstanden.

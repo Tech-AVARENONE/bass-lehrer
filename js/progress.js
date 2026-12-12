@@ -36,6 +36,12 @@ export const MASTERY = [
   { min: 1, name: 'gefestigt', icon: '🌿' },
   { min: 3, name: 'gemeistert', icon: '🌳' },
 ];
+/** Meldet einen Übungsversuch als Ereignis. Die Web-App selbst reagiert nicht darauf;
+ *  die Mac-/iPad-App (Ordner apple/) hört zu und lässt ihren Coach darauf antworten. */
+export function reportAttempt(detail) {
+  try { window.dispatchEvent(new CustomEvent('basslehrer:attempt', { detail: { ...detail, at: new Date().toISOString() } })); } catch { /* egal */ }
+}
+
 export function masteryOf(level) { return [...MASTERY].reverse().find(m => level >= m.min); }
 
 export function dayKey(d = new Date()) {
