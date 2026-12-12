@@ -720,8 +720,16 @@ async function viewSettings() {
       <label class="check"><input type="checkbox" class="test" ${s.testMode ? 'checked' : ''}> Testmodus: Klick aufs Griffbrett zählt als gespielter Ton (ohne Bass ausprobieren)</label>
 
       <h2>Fortschritt</h2>
-      <p class="muted small">Dein Fortschritt wird nur hier im Browser gespeichert. Mac und iPad haben jeweils einen eigenen Stand.</p>
-      <button class="btn ghost danger reset">Fortschritt löschen</button>
+      <p class="muted small">Dein Fortschritt wird nur hier im Browser gespeichert. Mac und iPad haben jeweils einen eigenen Stand.
+        Mit <b>Sichern</b> speicherst du ihn als kleine Datei (z. B. in iCloud Drive). Mit <b>Laden</b> holst du ihn auf einem anderen Gerät
+        oder nach dem Löschen der Browserdaten zurück. Beim Laden wird zusammengeführt: Was auf diesem Gerät schon geschafft ist, bleibt erhalten.</p>
+      <div class="step-actions">
+        <button class="btn backup">Fortschritt sichern</button>
+        <button class="btn ghost restore">Fortschritt laden</button>
+        <input type="file" class="restore-file" accept=".json,application/json" hidden>
+        <button class="btn ghost danger reset">Fortschritt löschen</button>
+      </div>
+      <p class="muted small backup-info">${store.data.lastBackup ? 'Letzte Sicherung: ' + new Date(store.data.lastBackup).toLocaleString('de-DE') : 'Noch keine Sicherung erstellt.'}</p>
     </section>
     <section class="card"><h2>Mac oder iPad?</h2>
       <p><b>Beides geht.</b> Am Mac funktionieren Safari und Chrome, dort kannst du den Eingang frei wählen und die Latenz ist meist geringer.
@@ -752,6 +760,41 @@ async function viewSettings() {
   $('.test', view).addEventListener('change', e => { store.set('testMode', e.target.checked); updateAudioUi(); });
   $('.reset', view).addEventListener('click', () => {
     if (confirm('Wirklich den gesamten Fortschritt löschen?')) { store.reset(); setNaming('de'); toast('Fortschritt gelöscht'); route(); }
+  });
+  $('.backup', view).addEventListener('click', async () => {
+    const json = store.exportJson();
+    const d = new Date();
+    const name = `bass-lehrer-fortschritt-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
+    const file = new File([json], name, { type: 'application/json' });
+    let ok = false;
+    // iPad/iPhone: Teilen-Menü („In Dateien sichern“, AirDrop …). Sonst normaler Download.
+    if (isIOS && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Bass-Lehrer Fortschritt' }); ok = true; }
+      catch (e) { if (e.name === 'AbortError') return; }
+    }
+    if (!ok) {
+      const url = URL.createObjectURL(file);
+      const a = document.createElement('a');
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+    store.data.lastBackup = Date.now(); store.save();
+    $('.backup-info', view).textContent = 'Letzte Sicherung: ' + new Date().toLocaleString('de-DE');
+    toast('Sicherung erstellt: ' + name);
+  });
+  const $file = $('.restore-file', view);
+  $('.restore', view).addEventListener('click', () => $file.click());
+  $file.addEventListener('change', async () => {
+    const f = $file.files[0];
+    $file.value = '';
+    if (!f) return;
+    try {
+      const r = store.importJson(await f.text());
+      toast(r.newLessons ? `Fortschritt geladen: ${r.newLessons} Lektion${r.newLessons === 1 ? '' : 'en'} dazugekommen.` : 'Fortschritt geladen und zusammengeführt.', 5000);
+    } catch (e) {
+      toast(e.message, 6000);
+    }
   });
   $('.latreset', view).addEventListener('click', () => { store.set('latencyMs', 0); $('.lat', view).textContent = 'automatisch geschätzt'; });
 

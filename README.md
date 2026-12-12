@@ -14,6 +14,7 @@ Eine kostenlose Web-App, mit der du E-Bass von Grund auf lernst. Sie hört dir �
 - **Rhythmus-Bewertung** zum Metronom (pünktlich / knapp / daneben, in Millisekunden) mit Latenz-Kalibrierung
 - **Tagesplan** für 30 bis 45 Minuten, Übungszeit und Tage in Folge
 - Fortschritt bleibt lokal im Browser gespeichert, kein Konto, keine Kosten
+- **Fortschritt sichern und laden** als kleine Datei (z. B. über iCloud Drive), um zwischen Mac und iPad zu wechseln oder eine Sicherung zu haben
 
 ## So schließt du den Bass an
 
@@ -33,7 +34,8 @@ Hinweise fürs iPad:
 - Adapter **vor** „Audio starten“ einstecken.
 - Bluetooth-Kopfhörer verzögern das Metronom deutlich. Für Rhythmusübungen Lautsprecher oder Kabel nutzen.
 - „Teilen → Zum Home-Bildschirm“ macht daraus eine App im Vollbild.
-- Mac und iPad speichern den Fortschritt jeweils getrennt.
+- Mac und iPad speichern den Fortschritt jeweils getrennt. Mit „Fortschritt sichern“ und „Fortschritt laden“ in den Einstellungen nimmst du ihn mit.
+- Safari löscht Daten von Webseiten, die 7 Tage nicht geöffnet wurden. Als App auf dem Home-Bildschirm passiert das nicht.
 
 ## Ohne Bass ausprobieren
 
