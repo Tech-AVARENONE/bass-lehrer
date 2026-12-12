@@ -18,6 +18,7 @@ const DEFAULTS = {
   stepDone: {},    // `${lessonId}:${i}` -> true
   practice: {},    // 'YYYY-MM-DD' -> Sekunden
   last: null,      // zuletzt geöffnete Lektion
+  lastBackup: 0,   // Zeitpunkt der letzten Sicherung
 };
 
 function today() {
@@ -70,4 +71,31 @@ export const store = {
     return n;
   },
   reset() { this.data = structuredClone(DEFAULTS); this.save(); },
+
+  /** Sicherung: nur der Lernstand, keine gerätespezifischen Einstellungen. */
+  exportJson() {
+    const d = this.data;
+    return JSON.stringify({
+      app: 'bass-lehrer', version: 1, exported: new Date().toISOString(),
+      done: d.done, stepDone: d.stepDone, practice: d.practice, last: d.last,
+    }, null, 1);
+  },
+
+  /** Lädt eine Sicherung und führt sie mit dem aktuellen Stand zusammen
+   *  (so geht weder auf dem einen noch auf dem anderen Gerät etwas verloren). */
+  importJson(text) {
+    let b;
+    try { b = JSON.parse(text); } catch { throw new Error('Die Datei ist keine gültige Sicherung.'); }
+    if (!b || b.app !== 'bass-lehrer' || typeof b.done !== 'object') throw new Error('Das ist keine Sicherung vom Bass-Lehrer.');
+    const d = this.data;
+    let newLessons = 0;
+    for (const [k, v] of Object.entries(b.done || {})) { if (!d.done[k]) { d.done[k] = v; newLessons++; } }
+    for (const [k, v] of Object.entries(b.stepDone || {})) if (v) d.stepDone[k] = true;
+    for (const [k, v] of Object.entries(b.practice || {})) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(k) && Number.isFinite(v)) d.practice[k] = Math.max(d.practice[k] || 0, v);
+    }
+    if (!d.last && b.last) d.last = b.last;
+    this.save();
+    return { newLessons, exported: b.exported };
+  },
 };
