@@ -127,7 +127,7 @@ extension WebController: WKNavigationDelegate {
         #if os(macOS)
         NSWorkspace.shared.open(url)
         #else
-        UIApplication.shared.open(url)
+        _ = await UIApplication.shared.open(url)
         #endif
         return (.cancel, preferences)
     }
@@ -188,8 +188,9 @@ extension WebController: WKDownloadDelegate {
 extension WebController: WKUIDelegate {
     /// Audio-Eingang: Die eigentliche Erlaubnis fragt macOS/iPadOS beim ersten Mal selbst ab
     /// (Text aus NSMicrophoneUsageDescription). Hier sagen wir nur: Die Web-App darf.
-    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
+    /// Swift-Name der async-Variante laut SDK: decideMediaCapturePermissionsFor/initiatedBy.
+    func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
+                 initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
         origin.protocol == BundleSchemeHandler.scheme ? .grant : .deny
     }
 
