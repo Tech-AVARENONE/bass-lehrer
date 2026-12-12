@@ -6,7 +6,7 @@ import { Fretboard } from './fretboard.js';
 import { renderNotation } from './notation.js';
 import { TunerView } from './tuner.js';
 import { LESSONS, UNITS, lessonById } from './lessons.js';
-import { store, masteryOf, REVIEW_DAYS } from './progress.js';
+import { store, masteryOf, REVIEW_DAYS, reportAttempt } from './progress.js';
 import { BADGES, checkBadges } from './badges.js';
 import { EAR_MODES, ROUND, earHint, shapeText, lowPos } from './ear.js';
 import { renderScore } from './score.js';
@@ -474,6 +474,7 @@ function runSession(cfg) {
     const stepDone = (res) => {
       if (res) {
         const better = store.recordResult(key, res);
+        reportAttempt({ kind: st.type, key, lesson: it.lesson.id, step: st.title, ...res, passed: true });
         if (better.bpm) toast(`Neuer Tempo-Rekord: ${res.bpm} BPM! 🚀`);
         else if (better.stars) toast(`Neuer Bestwert: ${starStr(res.stars)}`);
       }
@@ -594,7 +595,7 @@ function playStep({ st, fb, $body, $act, $nt, feedback, stepDone, variant = {}, 
 }
 
 // --- Schritt: Rhythmus mit Metronom
-function rhythmStep({ st, fb, $body, $act, $nt, feedback, stepDone, variant = {}, best, labelMode }) {
+function rhythmStep({ lesson, st, fb, $body, $act, $nt, feedback, stepDone, variant = {}, best, labelMode }) {
   const items = st.pattern.map(p => ({ ...p, midi: midiAt(p.s, p.f) }));
   const beatsPerBar = 4;
   const goal = st.bpm + (variant.faster ? 10 : 0);
@@ -758,6 +759,8 @@ function rhythmStep({ st, fb, $body, $act, $nt, feedback, stepDone, variant = {}
           if (avg > 0.08) msg += ' Falls sich das für dich pünktlich angefühlt hat: Miss die Latenz in den <a href="#einstellungen">Einstellungen</a>.';
         }
         const played = bpm;
+        const timingMs = timed.length > 4 ? Math.round(avg * 1000) : null;
+        if (score < 75) reportAttempt({ kind: 'rhythm', lesson: lesson && lesson.id, step: st.title, score, bpm: played, goalBpm: goal, timingMs, passed: false });
         if (score >= 75) {
           const stars = 1 + (score >= 90 ? 1 : 0) + (played >= goal ? 1 : 0);
           let extra = '';
@@ -768,7 +771,7 @@ function rhythmStep({ st, fb, $body, $act, $nt, feedback, stepDone, variant = {}
             extra = ` Tempo-Treppe: Weiter mit <b>${bpm} BPM</b>, drück einfach nochmal Start.`;
           } else if (score >= 90 && played >= goal) extra = ' Zieltempo geschafft!';
           feedback(`<span class="stars">${starStr(stars)}</span> ` + msg + ' Schritt geschafft!' + extra, 'good');
-          stepDone({ stars, score, bpm: played });
+          stepDone({ stars, score, bpm: played, goalBpm: goal, timingMs });
         }
         else feedback(msg + ' Ziel sind 75 %. Tipp: Tempo mit −5 verlangsamen und nochmal.', 'warn');
       } else {
@@ -1380,6 +1383,7 @@ function viewSong(id) {
         run = null; setRunning(false);
         if (!r.judged) { feedback(listenOnly ? 'So klingt es. Jetzt du: „Mitspielen“.' : 'Durchgang zu Ende.', ''); if ($('.loop', view).checked && !listenOnly) setTimeout(() => start(mode), 1200); return; }
         let msg = `<b>${r.score} %</b> richtig und im Takt (${r.good} pünktlich, ${r.ok} knapp von ${r.total}).`;
+        reportAttempt({ kind: 'song', key: bestKey, song: song.title, score: r.score, bpm, goalBpm: song.bpm, timingMs: r.total > 4 ? Math.round(r.avg * 1000) : null, whole, passed: r.score >= 75 });
         if (r.total > 4 && Math.abs(r.avg) > 0.06) msg += ` Du liegst im Schnitt ${Math.round(Math.abs(r.avg) * 1000)} ms ${r.avg > 0 ? 'hinter' : 'vor'} dem Schlag.`;
         let kind = r.score >= 75 ? 'good' : 'warn';
         if (whole && r.score >= 75) {
@@ -1476,6 +1480,7 @@ function viewReading() {
     const avg = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
     const stars = avg >= 90 ? 3 : avg >= 75 ? 2 : avg >= 60 ? 1 : 0;
     let msg = `Runde fertig: <b>${avg} %</b>. `;
+    reportAttempt({ kind: 'reading', key: key(), level: READ_LEVELS[level].name, timed, score: avg, passed: avg >= 75 });
     if (stars) { const better = store.recordResult(key(), { stars, score: avg }); msg = `<span class="stars">${starStr(stars)}</span> ` + msg + (better.stars ? 'Neuer Bestwert! ' : ''); }
     if (avg >= 85 && level < MAX && store.unlockEar('lesen', level + 1, MAX)) msg += `Stufe ${level + 2} ist frei: ${esc(READ_LEVELS[level + 1].name)}.`;
     else if (avg < 85 && level === store.earLevel('lesen') && level < MAX) msg += 'Ab 85 % wird die nächste Stufe frei.';

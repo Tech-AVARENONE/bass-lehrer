@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Nur für macOS. Die App läuft in der Sandbox und darf: -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- den Audio-Eingang nutzen (Bass über Adapter oder Mikrofon) -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<!-- vom Nutzer ausgewählte Dateien lesen und speichern (Sicherung, Songs importieren, Aufnahmen) -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<!-- externe Links (z. B. GitHub) öffnen und Web-Inhalte laden -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+</dict>
+</plist>
